@@ -17,6 +17,7 @@ class Element {
         if (key === "when" && args[0]) (args[1] as (el: Element) => void)(proxy);
         if (key === "child") state.nodes.push(args[0]);
         if (key === "children") state.nodes.push(...(args[0] as unknown[]));
+        if (key === "tooltip") TIPS.set(proxy, args[0] as string);
         return proxy;
       },
       apply: () => proxy,
@@ -26,6 +27,7 @@ class Element {
   }
 }
 const STATES = new WeakMap<object, { id: string; nodes: unknown[] }>();
+const TIPS = new WeakMap<object, string>();
 const element = () => new Element();
 
 function harness({ list = [] as any[], changed = {} as Record<string, { s: string; at: number }>, dismissed = {} } = {}) {
@@ -55,6 +57,14 @@ function idsOf(node: unknown, ids: string[] = []): string[] {
   if (state.id) ids.push(state.id);
   for (const child of state.nodes) idsOf(child, ids);
   return ids;
+}
+
+function walk(node: unknown, visit: (el: object) => void): void {
+  if (Array.isArray(node)) { for (const child of node) walk(child, visit); return; }
+  const state = STATES.get(node as object);
+  if (!state) return;
+  visit(node as object);
+  for (const child of state.nodes) walk(child, visit);
 }
 
 const agent = (address: string, status = "idle") => ({
@@ -102,4 +112,25 @@ test("the core's own clock marks a just-finished agent Recently on a fresh windo
   const ids = idsOf(agents.rows({}, false));
   expect(ids).toContain("agent-recent-x-t1");
   expect(ids).not.toContain("agent-recent-x-t2");
+});
+
+test("an agent row's hover label previews its note and where it lives", () => {
+  const now = Date.now();
+  const { agents } = harness({
+    list: [{
+      ...agent("t1", "blocked"),
+      labels: { "hctui.goal": "Fix OAuth retry", "hctui.summary": "Waiting on the token" },
+    }],
+    changed: { t1: { s: "blocked", at: now - 3 * 60 * 1000 } },
+  });
+  const tips: string[] = [];
+  walk(agents.rows({}, false), (el) => {
+    const tip = TIPS.get(el);
+    if (tip) tips.push(tip);
+  });
+  const tip = tips.find((t) => t.includes("Goal: Fix OAuth retry"));
+  expect(tip).toBeDefined();
+  expect(tip).toContain("Needs you · 3m");
+  expect(tip).toContain("Summary: Waiting on the token");
+  expect(tip).toContain("Project");
 });
