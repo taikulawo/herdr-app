@@ -3,9 +3,9 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
-import { div, svg } from "gpui-kit";
+import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { spaces, machines, panes, agents, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -129,11 +129,38 @@ export class SpaceList {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    try { this.foldedSpaces = new Set(JSON.parse(localStorage.getItem("spaces.folded") ?? "[]")); } catch { this.foldedSpaces = new Set(); }
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+  }
+
+  // A space's busy tabs, one row each: a tab whose agent is working, or whose
+  // terminal runs a command (not a shell at its prompt). Nested under the space
+  // while it is open and not folded. Read once by the caller (spaces() and
+  // panes() each copy a list).
+  busyTabs(space, ps, list) {
+    const tabIds = new Set((space.tabs ?? []).map((c) => c.id));
+    const busy = new Map();
+    for (const a of list) {
+      if (a.space === space.id && a.status === "working") busy.set(a.tab, { agent: true, name: a.program?.name || a.app || "agent", program: a.program });
+    }
+    for (const p of ps) {
+      if (!tabIds.has(p.tab) || p.status === "working") continue;
+      if (!p.running) continue;
+      if (!busy.has(p.tab)) busy.set(p.tab, { agent: false, name: p.running, program: p.program });
+    }
+    const rows = [];
+    for (const tab of space.tabs ?? []) {
+      if (tab.settled) continue;
+      const work = busy.get(tab.id);
+      if (!work) continue;
+      const name = tab.named && tab.name ? tab.name : work.name;
+      rows.push({ id: tab.id, name, program: work.program, agent: work.agent });
+    }
+    return rows;
   }
 
   save(key, value) {
@@ -411,9 +438,18 @@ export class SpaceList {
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
+    // A space's busy tabs sit under it, and take the space's place in the scroll
+    // count, so the open space is still revealed with them open or folded.
+    const ps = panes(), list = agents();
+    const busy = new Map(rows.map((r) => {
+      const open = !collapsed && !(this.foldedSpaces ?? new Set()).has(r.w.id);
+      return [r.w.id, open ? this.busyTabs(r.w, ps, list) : []];
+    }));
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      if (collapsed) return [this.compact(r, t, fill)];
+      return [this.row(r, t, fill, fromIndex, sp, busy.get(r.w.id).length),
+        ...busy.get(r.w.id).map((tab) => this.tabRow(tab, t))];
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
@@ -428,8 +464,9 @@ export class SpaceList {
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
-      this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      const at = rows.findIndex(r => r.w.active);
+      this.activeAt = at < 0 ? -1 : rows.slice(0, at).reduce((n, r) => n + 1 + (busy.get(r.w.id)?.length ?? 0), 0);
+      return rows.flatMap(draw);
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -486,9 +523,9 @@ export class SpaceList {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.flatMap(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      if (first >= 0) this.activeAt = before + 1 + guidance.length + mine.slice(0, first).reduce((n, r) => n + 1 + (busy.get(r.w.id)?.length ?? 0), 0);
       before += items.length;
       return items;
     });
@@ -523,7 +560,35 @@ export class SpaceList {
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp) {
+  // One of a space's busy tabs, under its row: the program's icon, its name, a
+  // spinner for an agent (a dot for a command). Click goes to it; the arrow
+  // folds it away with the rest of the space's tabs.
+  tabRow({ id, name, program, agent }, t) {
+    const pic = program?.icon
+      ? (program.tint ? svg(program.icon).size(12).flex_none().text_color(t.muted) : image(program.icon).size(12).flex_none())
+      : null;
+    return h_flex()
+      .id(`space-tab-${id}`)
+      .h(24)
+      .flex_none()
+      .pl(34)
+      .pr(8)
+      .gap(6)
+      .items_center()
+      .rounded(6)
+      .text_size(12)
+      .text_color(t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .cursor_pointer()
+      .tooltip(name)
+      .on_click(() => run("tab.select", { id }))
+      .when(Boolean(pic), (el) => el.child(pic))
+      .child(div().flex_1().min_w(0).truncate().child(name))
+      .when(agent, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+      .when(!agent, (el) => el.child(div().size(5).flex_none().rounded_full().bg(t.working)));
+  }
+
+  row({ w, i, g, tree }, t, fill, fromIndex, sp, busyCount = 0) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
@@ -564,7 +629,11 @@ export class SpaceList {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id) {
+          run("space.select", { id: w.id });
+          // A click on a space with busy tabs folds or unfolds them, as the app does.
+          if (busyCount > 0) this.toggleTabs(w.id);
+        }
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
@@ -577,8 +646,21 @@ export class SpaceList {
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          // Busy tabs: a chevron (folded: their count), or a dot for a space at rest.
+          .when(busyCount > 0, el => el.child(div().id(`space-fold-${w.id}`).flex_none().flex().items_center().gap(2)
+            .text_size(10.5).text_color(t.dim).cursor_pointer()
+            .tooltip(this.foldedSpaces.has(w.id) ? "Show working tabs" : "Hide working tabs")
+            .on_click((_e, cx) => { cx.stop_propagation(); this.toggleTabs(w.id); cx.notify(); })
+            .child(svg(`mods/workspace-chrome/chevron-${this.foldedSpaces.has(w.id) ? "right" : "down"}.svg`).size(10))
+            .when(this.foldedSpaces.has(w.id), c => c.child(String(busyCount))))),
       );
+  }
+
+  // Folds or unfolds a space's busy tabs, kept across restarts.
+  toggleTabs(id) {
+    this.foldedSpaces.has(id) ? this.foldedSpaces.delete(id) : this.foldedSpaces.add(id);
+    this.save("spaces.folded", [...this.foldedSpaces]);
   }
 
   compact({ w }, t, fill) {
