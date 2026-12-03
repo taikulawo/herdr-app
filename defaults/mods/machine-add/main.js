@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { hc, exec, home, readTextFile, theme, props, closeOverlay } from "herdr";
+import { hc, exec, home, readTextFile, theme, props, closeOverlay, run } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const shellArg = (target) => /^[a-z0-9_@%+=:,./-]+$/i.test(target) ? target : "'" + target.replace(/'/g, "'\\''") + "'";
@@ -247,26 +247,33 @@ export default class MachineAdd extends View {
     const st = this.state[target];
     const done = this.isAdded(target);
     const machine = this.added.find(m => m.target === target || m.name === target || m.host === target);
+    const add = div()
+      .id(`ma-add-${target}`)
+      .px(10)
+      .h(26)
+      .flex()
+      .items_center()
+      .rounded(7)
+      .border_1()
+      .border_color(t.input)
+      .bg(t.raised)
+      .text_size(12)
+      .font_medium()
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.add(target, cx))
+      .child("Add");
     const right = done
       ? h_flex().gap(5).items_center().text_size(12).text_color(t.ansi2).child(svg(I("circle-check")).size(13)).child("Added")
       : st === "adding"
         ? h_flex().gap(6).items_center().text_size(12).text_color(t.muted).child(svg(I("spinner")).size(12).text_color(t.working).spin(900)).child("Connecting")
-        : div()
-              .id(`ma-add-${target}`)
-              .px(10)
-              .h(26)
-              .flex()
-              .items_center()
-              .rounded(7)
-              .border_1()
-              .border_color(t.input)
-              .bg(t.raised)
-              .text_size(12)
-              .font_medium()
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hover))
-              .on_click((_e, cx) => this.add(target, cx))
-              .child("Add");
+        // Without adding it as a machine, the host still opens over mosh.
+        : h_flex().gap(6).items_center().child(div().id(`ma-mosh-${target}`).px(8).h(26).flex().items_center().rounded(7)
+            .text_size(12).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .tooltip(`Open mosh to ${target}`)
+            .on_click((_e, cx) => { cx.stop_propagation(); this.close(); run("machine.mosh", { target }); })
+            .child("mosh"))
+          .child(add);
     const idle = !done && !st;
     return v_flex()
       .flex_none()

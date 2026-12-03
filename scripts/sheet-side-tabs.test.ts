@@ -85,6 +85,14 @@ test("busy tabs are the space's working agents and commands, in tab order", () =
   ]);
 });
 
+test("a busy agent's task note names its tab row", () => {
+  const { list } = harness();
+  const s = space("s1", [{ id: "t1", name: "2", named: false, settled: false }]);
+  const rows = list.busyTabs(s, [{ pane: "p1", tab: "t1", status: "working", running: null, program: { name: "Claude" } }],
+    [{ address: "a1", space: "s1", tab: "t1", status: "working", program: { name: "Claude" }, labels: { "hctui.goal": "Fix OAuth retry" } }]);
+  expect(rows.map((r: any) => r.name)).toEqual(["Fix OAuth retry"]);
+});
+
 test("clicking a space with busy tabs folds them, and the chevron folds too", () => {
   const s = space("s1", [{ id: "t1", name: "build", named: true, settled: false }]);
   const { list, storage, calls } = harness({ spaces: [s], panes: [{ pane: "p1", tab: "t1", status: "working", running: null }], agents: [{ address: "a1", space: "s1", tab: "t1", status: "working" }] });

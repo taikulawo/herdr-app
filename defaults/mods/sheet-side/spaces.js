@@ -146,7 +146,8 @@ export class SpaceList {
     const tabIds = new Set((space.tabs ?? []).map((c) => c.id));
     const busy = new Map();
     for (const a of list) {
-      if (a.space === space.id && a.status === "working") busy.set(a.tab, { agent: true, name: a.program?.name || a.app || "agent", program: a.program });
+      // An agent with a task note names its tab by the note, as the agents list does.
+      if (a.space === space.id && a.status === "working") busy.set(a.tab, { agent: true, name: a.labels?.["hctui.goal"] || a.program?.name || a.app || "agent", program: a.program });
     }
     for (const p of ps) {
       if (!tabIds.has(p.tab) || p.status === "working") continue;

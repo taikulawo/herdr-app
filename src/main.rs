@@ -15,6 +15,7 @@ mod links;
 mod model;
 mod mirror;
 mod mirror_sync;
+mod mosh;
 mod place;
 mod persist;
 #[cfg(any(target_os = "macos", test))]
