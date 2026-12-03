@@ -4,6 +4,8 @@ import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrd
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
+// Idle agents active within this window sit under `Recently` before aging into `Idle`.
+const RECENT = 2 * 60 * 60 * 1000;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
@@ -85,6 +87,7 @@ export class AgentList {
     this.pendingPins = new Map();
     this.writingPins = new Set();
     this.restoringPins = new Set();
+    try { this.dismissedAt = JSON.parse(localStorage.getItem("recent.dismissed") ?? "{}") ?? {}; } catch { this.dismissedAt = {}; }
     try { this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}"); }
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -182,6 +185,24 @@ export class AgentList {
       if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }
     }
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
+  }
+
+  // When an agent last changed state (ms): what Recently measures from.
+  since(a) {
+    return this.changed[a.address]?.at ?? 0;
+  }
+
+  // Dismissed Recently rows: address -> when it was dismissed (ms). A row comes
+  // back if the agent works again, so the stamp is compared with its last change.
+  dismissed(address) {
+    const at = this.dismissedAt[address];
+    return at !== undefined && at >= this.since({ address });
+  }
+
+  dismiss(address) {
+    // Past this agent's last change, so the row stays put until it works again.
+    this.dismissedAt[address] = Math.max(Date.now(), this.since({ address }) + 1);
+    if (this.persist) localStorage.setItem("recent.dismissed", JSON.stringify(this.dismissedAt));
   }
 
   row(t, a, { label, detail }, members, now, byPriority, folded, forced) {
@@ -283,6 +304,11 @@ export class AgentList {
     if (byPriority) top.sort((a, b) => urgency(b.state) - urgency(a.state)
       || this.changed[b.agent.address].at - this.changed[a.agent.address].at
       || b.agent.seq - a.agent.seq);
+    // An idle agent that was working within the last two hours, and isn't
+    // dismissed, reads as Recently: its own heading above the aged-out Idle rows.
+    const recently = a => a.status === "idle" && !this.dismissed(a.address)
+      && (this.changed[a.address]?.at ?? 0) > 0 && now - this.changed[a.address].at <= RECENT;
+    const stateOf = item => recently(item.agent) ? "recent" : item.state;
     const pinned = top.filter(item => item.agent.pinned);
     const rest = top.filter(item => !item.agent.pinned);
 
@@ -299,14 +325,15 @@ export class AgentList {
     const shown = focused()?.agent;
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
     for (const item of rest) {
-      const { agent, state } = item;
-      const section = state ?? "idle";
+      const { agent } = item;
+      const section = stateOf(item);
       const id = byPriority ? `status-${section}` : `space-${agent.space}`;
+      const label = byPriority ? (section === "recent" ? "Recently" : sections[section]) : agent.space_name;
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
-      else groups.push({ id, label: byPriority ? sections[section] : agent.space_name, members: [item], state: byPriority ? section : null });
+      else groups.push({ id, label, members: [item], state: byPriority ? section : null, recent: section === "recent" });
     }
-    return groups.flatMap(({ id, label, members, state }) => {
-      const idle = state === "idle";
+    return groups.flatMap(({ id, label, members, state, recent }) => {
+      const idle = state === "idle" || recent;
       const open = idle ? this.idleOpen : !this.folded.has(id);
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
@@ -323,14 +350,23 @@ export class AgentList {
         })
         .child(div().flex_1())
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
-        .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
+        .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)))
+        // Each Recently row can be dismissed to Idle; the heading does them all.
+        .when(Boolean(recent) && open, el => el.child(div().id("agents-recent-clear").text_size(11).text_color(t.dim).cursor_pointer()
+          .hover(s => s.text_color(t.foreground)).tooltip("Move all to Idle")
+          .on_click((_e, cx) => { cx.stop_propagation(); for (const { agent } of members) this.dismiss(agent.address); cx.notify(); })
+          .child("Clear")));
       const choices = helperChoices();
       return [header, ...(open ? members.flatMap(({ agent: a }) => {
         const kids = helpers.get(a.address);
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
-        return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
+        const row = this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced);
+        return [recently(a) ? row.when(true, el => el.child(div().id(`agent-recent-x-${a.address}`)
+          .flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer().hover(s => s.text_color(t.foreground))
+          .tooltip("Move to Idle").on_click((_e, cx) => { cx.stop_propagation(); this.dismiss(a.address); cx.notify(); })
+          .child(svg("mods/workspace-chrome/x.svg").size(11)))) : row,
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       }) : [])];
     });
