@@ -1,6 +1,6 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, openOverlay } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -200,6 +200,11 @@ export class AgentList {
     return at !== undefined && at >= this.since({ address });
   }
 
+  // Opens the task-note dialog for an agent (its `hctui.goal` and `hctui.summary`).
+  note(address) {
+    openOverlay({ mod: "agent-note", kind: "dialog", width: 440, props: { terminal: address } });
+  }
+
   dismiss(address) {
     // Past this agent's last change, so the row stays put until it works again.
     this.dismissedAt[address] = Math.max(Date.now(), this.since({ address }) + 1);
@@ -216,7 +221,10 @@ export class AgentList {
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const pic = appIcon(a.program, 15, t);
     const full = byPriority || a.pinned;
-    const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
+    // A goal the person wrote names the row, unless a tab or pane was named.
+    const goal = a.labels?.["hctui.goal"];
+    const named = (title) => !/^\d+$/.test(title) && title !== a.program?.name;
+    const title = full ? a.space_name || label : goal && !named(label) ? goal : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     return h_flex().id(`agent-${a.address}`).h(30).px(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
@@ -241,6 +249,12 @@ export class AgentList {
           .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
         .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
         .when(folded, btn => btn.child(String(members.length)))))
+      .when(this.hovered === a.address, el => el.child(
+        div().id(`note-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Set a task note")
+          .on_click((_e, cx) => { cx.stop_propagation(); this.note(a.address); })
+          .child(svg("mods/workspace-chrome/square-pen.svg").size(13))))
       .when(this.hovered === a.address, el => el.child(
         div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))

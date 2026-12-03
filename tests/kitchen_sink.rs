@@ -193,6 +193,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
                 "program": program,
                 "title": "Main",
                 "seq": 1,
+                "labels": {},
                 "focused": true
             }]),
         ),

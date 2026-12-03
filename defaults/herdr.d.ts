@@ -210,6 +210,9 @@ export interface AgentInfo {
   /** Pinned with `terminal.pin`, on any Herdr client. */
   pinned: boolean;
   focused: boolean;
+  /** Every label on its terminal (`hc label`), such as `herdr.seen` or a note a
+   *  client kept there (`hctui.goal`); empty when it has none. Live. */
+  labels: Record<string, string>;
 }
 
 /** Terminals whose program reports a status (agents), in space, tab, pane order. Live. */
