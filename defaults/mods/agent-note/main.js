@@ -8,7 +8,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { terminals, run, theme, props, closeOverlay, hc, checking } from "herdr";
+import { terminals, focused, theme, props, closeOverlay, hc, checking } from "herdr";
 
 const GOAL = "hctui.goal";
 const SUMMARY = "hctui.summary";
@@ -29,8 +29,10 @@ export default class AgentNote extends View {
     cx.timer.after(600, () => this.focusField("goal"));
   }
 
+  // The row or menu names its agent; the palette entry falls back to the
+  // focused terminal, which is the one the person is looking at.
   address() {
-    return props()?.terminal ?? "";
+    return props()?.terminal || focused()?.terminal || "";
   }
 
   input(cx, placeholder, read, write) {
