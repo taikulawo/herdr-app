@@ -1440,7 +1440,8 @@ All of it is in `herdr.d.ts`. In short:
   the focused pane under the window. Check `focused()?.pane` before offering pane controls.
   `panes()` still lists only model panes; none is focused while a terminal block is.
   `panes()[i].running` names the command a terminal is busy with ("cargo test"),
-  and is null at a shell's prompt, in a mod pane or for an agent.
+  and is null at a shell's prompt, in a mod pane or for an agent. `panes()[i].labels`
+  is its terminal's labels (a task note's `hctui.goal` names its tab, as in the lists).
   `terminalRows(terminal, from, count)` reads up to 128 terminal rows with their cell
   text, widths and wraps for copy-mode motions and searches, or returns null without
   an attached view. Reading rows does not subscribe to terminal output.
