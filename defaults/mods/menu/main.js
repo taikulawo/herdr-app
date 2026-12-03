@@ -25,6 +25,16 @@ function items(p, git) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
+    case "agent": {
+      // An agent row's own menu: its note, and the pin every client shares.
+      const term = terminals().find((t) => t.address === tg.terminal);
+      if (!term) return [];
+      const pinned = Boolean(term.labels?.["herdr.pinned"]);
+      return [
+        ["Set task note", "note", { terminal: term.address }],
+        [pinned ? "Unpin" : "Pin to the top", "terminal.pin", { terminal: term.address, pinned: !pinned }],
+      ];
+    }
     case "pane": {
       // A kept sub-agent can go back under its parent, still running.
       const all = terminals();
@@ -82,7 +92,7 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command === "note" ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command === "note" ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : command === "terminal.pin" ? "pin" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 

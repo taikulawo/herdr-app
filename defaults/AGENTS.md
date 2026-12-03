@@ -222,9 +222,9 @@ remembers whether it is open. Other agent groups fold for the current session.
 Herdr also ships `terminals` ("Terminals", with tabs in the title bar and
 a space picker) and `win98` ("Herdr 98", a desktop in the `win98` mod).
 `agent-note` ("Task note", no place) is the dialog for an agent's goal and
-summary: it writes them with `hc label`, a terminal's right-click menu and the
-sidebar's note button open it for that terminal, and the palette entry falls
-back to the focused one. `scripts/agent-context-hook.py` in the source tree
+summary: it writes them with `hc label`, a terminal's or agent row's
+right-click menu and the sidebar's note button open it for that terminal, and
+the palette entry falls back to the focused one. `scripts/agent-context-hook.py` in the source tree
 fills the same labels from Claude Code hooks (`UserPromptSubmit` writes a goal
 only when none is set; `Stop` and `Notification` write the summary).
 Add a layout by writing a new file. The Files panel supports Windows folder paths with spaces,
@@ -376,7 +376,9 @@ Create `mods/my-menu/main.js` and `mod.json` (e.g.
 its `mod.json` overlay width/height override those defaults. It gets
 `props()` = `{tab: "pane", target: {pane, terminal}, overlay}`. Always use
 `target.terminal` or `target.pane` in actions, not the focused terminal:
-right-clicking a different terminal must act on the one clicked. A terminal
+right-clicking a different terminal must act on the one clicked. The same menu
+mod gets `{tab: "agent", target: {terminal}}` from an agent row's right-click
+(note and pin). A terminal
 shown outside a tab (a layout terminal block, a window) has no pane:
 `target.pane` is its block's id, not in `panes()`, so leave out pane items
 there, as the shipped menu does. For example:
