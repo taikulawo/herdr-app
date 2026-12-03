@@ -159,6 +159,12 @@ export function machines(): { name: string | null; layout: "loading" | "ready" |
 /** Spaces in order. Mods re-render when they change. */
 export function spaces(): SpaceInfo[];
 
+/** Spaces closed on this screen, newest first, for reopening them (the app's
+ *  own reopen list, kept in view.json). Each was closed with `space.close`
+ *  and remembers the name and folder it had; a space opened again at the
+ *  same folder leaves the list. */
+export function recentSpaces(): { name: string; folder: string }[];
+
 /** How a terminal shows, from the app's program table (programs.json): the agent's own
  *  report, else the program it runs. Draw `icon` with `svg(icon)` in a color when `tint`
  *  (a one-color glyph), else `image(icon)`. `tile` / `color`: a colored tile with the glyph

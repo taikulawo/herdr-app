@@ -724,6 +724,8 @@ pub struct Snapshot {
     pub layout_options: Value,
     unavailable_layout_options: Value,
     pub spaces: Value,
+    /// Closed spaces, newest first: { name, folder } (the app's reopen list).
+    pub recent_spaces: Value,
     pub machines: Value,
     pub agents: Value,
     /// Every pane: { pane, terminal, tab, title, cwd, branch, status, app, focused, zoomed }.
@@ -740,7 +742,7 @@ pub struct Snapshot {
 impl Default for Snapshot {
     /// Lists start empty, never null, so mods can map over them right away.
     fn default() -> Self {
-        Snapshot { layout: Value::Null, layout_options: json!({}), unavailable_layout_options: json!({}), spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), program_backgrounds: HashMap::new(), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
+        Snapshot { layout: Value::Null, layout_options: json!({}), unavailable_layout_options: json!({}), spaces: json!([]), recent_spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), program_backgrounds: HashMap::new(), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
     }
 }
 
@@ -782,6 +784,9 @@ pub fn publish_machines(v: Value) -> bool {
 }
 pub fn publish_spaces(v: Value) -> bool {
     publish("spaces", |s| (std::mem::replace(&mut s.spaces, v.clone()), v))
+}
+pub fn publish_recent_spaces(v: Value) -> bool {
+    publish("recentSpaces", |s| (std::mem::replace(&mut s.recent_spaces, v.clone()), v))
 }
 pub fn publish_agents(v: Value) -> bool {
     publish("agents", |s| (std::mem::replace(&mut s.agents, v.clone()), v))
@@ -1519,6 +1524,7 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             Ok(HostValue::Null)
         })
         .function("spaces", reader(reads.clone(), "spaces", |s| &s.spaces))
+        .function("recentSpaces", reader(reads.clone(), "recentSpaces", |s| &s.recent_spaces))
         .function("machines", reader(reads.clone(), "machines", |s| &s.machines))
         .function("agents", reader(reads.clone(), "agents", |s| &s.agents))
         .function("panes", reader(reads.clone(), "panes", |s| &s.panes))
@@ -2177,6 +2183,23 @@ mod tests {
                 {"pane":"p1", "program_background":"#185795"},
                 {"pane":"p2", "program_background":null},
             ])));
+        }).join().unwrap();
+    }
+
+    #[test]
+    fn recent_spaces_are_readable_and_refresh_their_readers() {
+        std::thread::spawn(|| {
+            let reads = Rc::new(RefCell::new(LiveReads::default()));
+            LIVE_READS.with_borrow_mut(|copies| { copies.insert(1, Rc::downgrade(&reads)); });
+            let list = json!([{"name":"api", "folder":"/src/api"}]);
+            assert!(publish_recent_spaces(list.clone()));
+            assert_eq!(read(&reads, "recentSpaces", |s| &s.recent_spaces), to_host(&list));
+            // The same list again is not a change; a closed space appearing is.
+            assert!(!publish_recent_spaces(list));
+            assert!(!snapshot_changed(1));
+            assert!(publish_recent_spaces(json!([{"name":"web", "folder":"/src/web"}, {"name":"api", "folder":"/src/api"}])));
+            assert!(snapshot_changed(1));
+            drop(reads);
         }).join().unwrap();
     }
 
