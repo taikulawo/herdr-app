@@ -226,10 +226,19 @@ export class AgentList {
     const named = (title) => !/^\d+$/.test(title) && title !== a.program?.name;
     const title = full ? a.space_name || label : goal && !named(label) ? goal : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
+    // The hover label is the compact preview: what the agent is, how long it has
+    // been there, its note, and where it lives.
+    const word = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" }[a.status] ?? a.status;
+    const tip = [
+      [word, duration, machine].filter(Boolean).join(" · "),
+      a.labels?.["hctui.goal"] && `Goal: ${a.labels["hctui.goal"]}`,
+      a.labels?.["hctui.summary"] && `Summary: ${a.labels["hctui.summary"]}`,
+      [a.space_name, detail].filter(Boolean).join(" · "),
+    ].filter(Boolean).join("\n");
     return h_flex().id(`agent-${a.address}`).h(30).px(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
-      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
+      .tooltip(tip)
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
