@@ -196,8 +196,10 @@ welcome sets which panels are available in shared `"workspace.panels"`.
 in the Agents heading (with how many need you when agents are grouped by
 space), and pane headers show their folder's git branch. An agent's task note
 (`agent-note`, written to its terminal as `hctui.goal` and `hctui.summary`)
-titles its sidebar row when it has no name; an agent that finished in the last
-two hours stays under Recently until you look at it or clear it.
+titles its sidebar row when it has no name, sits softly beside its pane
+header's name, and names the toast when it needs you or finishes (its summary,
+else the place); an agent that finished in the last two hours stays under
+Recently until you look at it or clear it.
 
 Under Settings > Look, Pane gaps sets the space between split panes
 (off, 4, 8 or 12), and Sidebar button chooses whether the button folds

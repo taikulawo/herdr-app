@@ -1201,6 +1201,24 @@ fn pane_header_divider_faces_the_terminal(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_pane_header_shows_the_agents_task_note_beside_its_name(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    for entry in ["mods/pane", "mods/sheet-pane"] {
+        let mut values = fixture(true, props(), updates("current", "current"));
+        let tree = describe_with_values(cx, &staged, entry, values.clone(), None).unwrap();
+        assert!(!tree.contains("ph-goal-"), "{entry} without a note: {tree}");
+        // t1's terminal carries the note; the header finds it by its terminal address.
+        values.get_mut("terminals").unwrap()[0]["labels"] = json!({"hctui.goal": "Fix OAuth retry"});
+        let tree = describe_with_values(cx, &staged, entry, values, None).unwrap();
+        let lines: Vec<&str> = tree.lines().collect();
+        let at = lines.iter().position(|l| l.contains("ph-goal-p1")).unwrap_or_else(|| panic!("{entry}: no goal: {tree}"));
+        let goal = lines[at..].iter().take(3).copied().collect::<Vec<_>>().join("\n");
+        assert!(goal.contains("Fix OAuth retry"), "{entry}: {goal}");
+    }
+}
+
+#[gpui::test]
 fn check_materializes_retained_elements_in_a_rendered_view(cx: &mut TestAppContext) {
     cx.update(herdr_shell::init);
     let staged = Staged::new();
