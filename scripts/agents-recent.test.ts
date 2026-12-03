@@ -92,3 +92,14 @@ test("a dismissed Recently row moves to Idle and stays there until it works agai
   agents.changed.t1 = { s: "working", at: Date.now() + 1 };
   expect(agents.dismissed("t1")).toBe(false);
 });
+
+test("the core's own clock marks a just-finished agent Recently on a fresh window", () => {
+  const now = Date.now();
+  // A window that only just opened has no change stamp of its own; the core's
+  // `since` says when the agent stopped.
+  const { agents } = harness({ list: [{ ...agent("t1"), since: now - 10 * 60 * 1000 }, { ...agent("t2"), since: now - 5 * 60 * 60 * 1000 }] });
+  agents.idleOpen = true;
+  const ids = idsOf(agents.rows({}, false));
+  expect(ids).toContain("agent-recent-x-t1");
+  expect(ids).not.toContain("agent-recent-x-t2");
+});

@@ -168,7 +168,8 @@ export class AgentList {
       const status = a.status === "done" ? "idle" : a.status;
       const previous = this.changed[a.address];
       if ((previous?.s ?? previous?.status) === status) continue;
-      this.changed[a.address] = { s: status, at: now };
+      // A fresh window has no history: the core's own clock says when it changed.
+      this.changed[a.address] = { s: status, at: a.since ?? now };
       dirty = true;
     }
     if (!dirty) return;
@@ -306,8 +307,11 @@ export class AgentList {
       || b.agent.seq - a.agent.seq);
     // An idle agent that was working within the last two hours, and isn't
     // dismissed, reads as Recently: its own heading above the aged-out Idle rows.
+    // The core's `since` is the agent's own clock, so a freshly opened window
+    // (which only now learns of an idle agent) still knows it just finished.
+    const at = a => Math.max(this.changed[a.address]?.at ?? 0, a.since ?? 0);
     const recently = a => a.status === "idle" && !this.dismissed(a.address)
-      && (this.changed[a.address]?.at ?? 0) > 0 && now - this.changed[a.address].at <= RECENT;
+      && at(a) > 0 && now - at(a) <= RECENT;
     const stateOf = item => recently(item.agent) ? "recent" : item.state;
     const pinned = top.filter(item => item.agent.pinned);
     const rest = top.filter(item => !item.agent.pinned);
