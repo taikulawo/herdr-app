@@ -55,6 +55,8 @@ Agents that report status show as:
 
 Click an agent to see it. A worker without a pane opens in **peek**, over your tab. Keep it as a tab if you want it beside your other work.
 An agent that finished in the last two hours stays under **Recently** until you look at it or clear it. Give an agent a task note from its row's menu: a short goal and summary, kept on the terminal so every client shows it, and used as the row's title, beside the pane's name and in its toast.
+
+Claude Code can fill a note in for you: `scripts/agent-context-hook.py` writes the goal from the first prompt and the summary from the last reply, never over a note you wrote. Add it as a `UserPromptSubmit`, `Stop` and `Notification` hook in `~/.claude/settings.json`; it does nothing outside a Herdr terminal.
 Ctrl-click a live terminal address in terminal text to peek at it; use Cmd-click on macOS.
 An address such as `t7` means a terminal on the same machine as the terminal showing it. `vps/t7` names one on another machine.
 
