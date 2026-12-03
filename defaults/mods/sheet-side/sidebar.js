@@ -42,6 +42,60 @@ export function findNode(node, id) {
 // option changes.
 const SPLIT_KEY = "sidebar.split";
 const SPLIT_MAX = 40;
+const FOLDED_KEY = "sidebar.foldedSections";
+const FOLDED_WEIGHTS_KEY = "sidebar.foldedWeights";
+
+export function foldedSections() {
+  const value = shared(FOLDED_KEY);
+  const out = {};
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    if (value.spaces) out.spaces = true;
+    if (value.agents) out.agents = true;
+  }
+  return out;
+}
+
+export function sectionCollapsed(part) {
+  return Boolean(foldedSections()[part]);
+}
+
+// Collapses or expands one sidebar section (Spaces or Agents) independently:
+// collapsing one leaves the other's state untouched, so either one or both can
+// be collapsed at the same time.
+export function toggleSection(part, collapsedPx) {
+  const folded = foldedSections();
+  const saved = { ...(shared(FOLDED_WEIGHTS_KEY) ?? {}) };
+  if (folded[part]) {
+    const w = typeof saved[part] === "number" && saved[part] > 0 ? saved[part] : 1;
+    run("layout.resize", { id: part, weight: w });
+    delete folded[part];
+    delete saved[part];
+    setShared(FOLDED_KEY, Object.keys(folded).length ? folded : null);
+    setShared(FOLDED_WEIGHTS_KEY, Object.keys(saved).length ? saved : null);
+    return;
+  }
+  const node = findNode(layout(), part);
+  if (typeof node?.size?.weight === "number") saved[part] = node.size.weight;
+  run("layout.resize", { id: part, px: collapsedPx });
+  folded[part] = true;
+  setShared(FOLDED_WEIGHTS_KEY, saved);
+  setShared(FOLDED_KEY, folded);
+}
+
+export function syncSectionCollapse(part, narrow, collapsedPx) {
+  const folded = sectionCollapsed(part);
+  const node = findNode(layout(), part);
+  if (!node) return;
+  if (narrow) {
+    if (folded && typeof node.size?.px === "number") {
+      run("layout.resize", { id: part, weight: 1 });
+    }
+    return;
+  }
+  if (folded && node.size?.px !== collapsedPx) {
+    run("layout.resize", { id: part, px: collapsedPx });
+  }
+}
 
 function splitWeight(part) {
   const node = findNode(layout(), part);
@@ -49,6 +103,7 @@ function splitWeight(part) {
 }
 
 export function fitSplit(part, rows) {
+  if (Object.keys(foldedSections()).length > 0) return;
   const fit = layoutOptions().sidebar_split === "fit";
   const stored = shared(SPLIT_KEY) ?? {};
   const mine = stored[part];

@@ -630,6 +630,8 @@ fn herdr_sidebar_renders_its_lists_and_menus(cx: &mut TestAppContext) {
         (json!({"part":"foot"}), "This computer"),
         (json!({"menu":"machines"}), "Manage machines"),
         (json!({"menu":"space","space":"s1"}), "Color"),
+        (json!({"dialog":"new-space"}), "New space"),
+        (json!({"dialog":"new-agent"}), "新建 Agent"),
     ] {
         let mut values = fixture(true, props, updates("current", "current"));
         values.insert("checking".into(), json!(true));

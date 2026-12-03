@@ -41,14 +41,15 @@ function walk(node: unknown, visit: (el: any) => void) {
   for (const child of state.nodes) walk(child, visit);
 }
 
-function harness({ spaces = [], panes = [], agents = [], options = {} as Record<string, unknown> } = {}) {
+function harness({ spaces = [], panes = [], agents = [], machines = [{ name: null, layout: "ready" }] as any[], options = {} as Record<string, unknown>, homeDir = "/Users/dev" } = {}) {
   const calls: unknown[][] = [];
+  const overlays: unknown[] = [];
   const storage = new Map<string, string>();
   const values = {
     View: class {}, div: element, svg: element, image: element, v_flex: element, h_flex: element,
-    spaces: () => spaces, machines: () => [{ name: null, layout: "ready" }], panes: () => panes,
-    agents: () => agents, run: (...args: unknown[]) => calls.push(args),
-    openOverlay() {}, exec: async () => ({ code: 1, stdout: "", stderr: "" }), hc: async () => ({ code: 1, stdout: "", stderr: "" }),
+    spaces: () => spaces, machines: () => machines, panes: () => panes,
+    agents: () => agents, home: () => homeDir, run: (...args: unknown[]) => calls.push(args),
+    openOverlay: (opts: unknown) => overlays.push(opts), exec: async () => ({ code: 1, stdout: "", stderr: "" }), hc: async () => ({ code: 1, stdout: "", stderr: "" }),
     shared: () => ({}), setShared() {}, watchFolder: () => Promise.resolve([]),
     window: () => ({ visible: true, platform: "linux" }), checking: () => false, layoutOptions: () => options,
     localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) },
@@ -57,12 +58,12 @@ function harness({ spaces = [], panes = [], agents = [], options = {} as Record<
   const SpaceList = new Function(...Object.keys(values), `${source}\nreturn SpaceList;`)(...Object.values(values));
   const list = new SpaceList({ timer: { every() {}, after() {} }, spawn() {}, notify() {} }, true);
   list.refreshMachines = () => {};
-  return { list, calls, storage };
+  return { list, calls, overlays, storage };
 }
 
 const space = (id: string, tabs: unknown[]) => ({ id, name: id, folder: "/" + id, machine: null, active: false, status: null, tabs });
 
-test("busy tabs are the space's working agents and commands, in tab order", () => {
+test("busy tabs include only working agents in tab order, excluding non-agent commands", () => {
   const { list } = harness();
   const s = space("s1", [
     { id: "t1", name: "build", named: true, settled: false },
@@ -74,14 +75,16 @@ test("busy tabs are the space's working agents and commands, in tab order", () =
     { pane: "p1", tab: "t1", status: "working", running: null, program: { name: "Claude" } },
     { pane: "p2", tab: "t2", status: null, running: "cargo test --lib", program: { name: "cargo" } },
     { pane: "p3", tab: "t3", status: null, running: null, program: { name: "zsh" } },
-    { pane: "p4", tab: "t4", status: null, running: "sleep 30", program: { name: "sleep" } },
+    { pane: "p4", tab: "t4", status: "working", running: null, program: { name: "Claude" } },
   ];
-  const agents = [{ address: "a1", space: "s1", tab: "t1", status: "working", program: { name: "Claude" } }];
+  const agents = [
+    { address: "a1", pane: "p1", space: "s1", tab: "t1", status: "working", program: { name: "Claude" } },
+    { address: "a4", pane: "p4", space: "s1", tab: "t4", status: "working", program: { name: "Claude" } },
+  ];
   const rows = list.busyTabs(s, panes, agents);
-  // A named tab keeps its name; an unnamed one takes what is running in it.
+  // Only unsettled working-agent tabs are shown; non-agent commands stay in the top tab bar.
   expect(rows.map((r: any) => [r.id, r.name, r.agent])).toEqual([
     ["t1", "build", true],
-    ["t2", "cargo test --lib", false],
   ]);
 });
 
@@ -142,3 +145,58 @@ test("the layout option folds busy tabs until the person chooses for one space",
   folded.list.toggleTabs("s1");
   expect(hasTab(folded)).toBe(true);
 });
+
+test("space rows and nested busy tabs show their formatted paths", () => {
+  const s = { id: "s1", name: "herdr-app", folder: "/Users/dev/codes/herdr-app", machine: null, active: true, status: null, tabs: [{ id: "t1", name: "build", named: true, settled: false }] };
+  const { list } = harness({
+    spaces: [s],
+    panes: [{ pane: "p1", tab: "t1", cwd: "/Users/dev/codes/herdr-app/crates/core", status: "working", running: null }],
+    agents: [{ address: "a1", pane: "p1", space: "s1", tab: "t1", status: "working", program: { name: "Claude" } }],
+    homeDir: "/Users/dev",
+  });
+  list.folded = new Set();
+  list.ordered = () => [{ w: s, i: 0, g: null, tree: false }];
+  const tree = list.grouped({}, false, [s], [{ name: null, layout: "ready" }], { s1: "ansi6" });
+  const textOf = (id: string) => {
+    let found: any;
+    walk(tree, (el) => { if (STATES.get(el)!.id === id) found = el; });
+    return found ? STATES.get(found)!.nodes : null;
+  };
+  expect(textOf("space-path-s1")).toEqual(["~/codes/herdr-app/crates/core"]);
+  expect(textOf("space-tab-path-t1")).toEqual(["~/codes/herdr-app/crates/core"]);
+});
+
+test("machine headers open the new-space path picker dialog for that machine", () => {
+  const local = { id: "s1", name: "local-app", folder: "/Users/dev/app", machine: null, active: true, status: null, tabs: [] };
+  const remote = { id: "devbox/s2", name: "api", folder: "/home/tiger/api", machine: "devbox", active: false, status: null, tabs: [] };
+  const { list, overlays } = harness({
+    spaces: [local, remote],
+    machines: [{ name: null, layout: "ready" }, { name: "devbox", layout: "ready" }],
+  });
+  list.machines = [{ name: "devbox", state: "connected" }];
+  list.remoteHomes = { devbox: "/home/tiger" };
+  list.folded = new Set();
+  list.ordered = () => [
+    { w: local, i: 0, g: null, tree: false },
+    { w: remote, i: 1, g: null, tree: false },
+  ];
+  const tree = list.grouped({}, false, [local, remote], [{ name: null, layout: "ready" }, { name: "devbox", layout: "ready" }], { s1: "ansi6", "devbox/s2": "ansi4" });
+  let devboxAdd: any;
+  let remotePath: any;
+  walk(tree, (el) => {
+    const id = STATES.get(el)!.id;
+    if (id === "machine-add-devbox") devboxAdd = el;
+    if (id === "space-path-devbox/s2") remotePath = el;
+  });
+  expect(devboxAdd).toBeDefined();
+  expect(STATES.get(remotePath)!.nodes).toEqual(["~/api"]);
+  STATES.get(devboxAdd)!.clicks[0]({}, { stop_propagation() {} });
+  expect(overlays).toContainEqual({
+    mod: "sheet-side",
+    kind: "dialog",
+    width: 520,
+    height: 480,
+    props: { dialog: "new-space", machine: "devbox" },
+  });
+});
+

@@ -287,7 +287,7 @@
               "size": {
                 "weight": 1
               },
-              "min": 90,
+              "min": 34,
               "content": {
                 "mod": "sheet-side",
                 "props": {
@@ -301,7 +301,7 @@
               "size": {
                 "weight": 1
               },
-              "min": 90,
+              "min": 34,
               "content": {
                 "mod": "sheet-side",
                 "props": {

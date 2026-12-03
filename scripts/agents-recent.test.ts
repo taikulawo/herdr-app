@@ -30,16 +30,17 @@ const STATES = new WeakMap<object, { id: string; nodes: unknown[] }>();
 const TIPS = new WeakMap<object, string>();
 const element = () => new Element();
 
-function harness({ list = [] as any[], changed = {} as Record<string, { s: string; at: number }>, dismissed = {} } = {}) {
+function harness({ list = [] as any[], changed = {} as Record<string, { s: string; at: number }>, dismissed = {}, tabs = [{ id: "tab1", name: "Project", named: true }] as any[], paneCwds = {} as Record<string, string>, homeDir = "/Users/dev" } = {}) {
   const storage = new Map<string, string>();
   if (Object.keys(changed).length) storage.set("agents.changed", JSON.stringify(changed));
   if (Object.keys(dismissed).length) storage.set("recent.dismissed", JSON.stringify(dismissed));
   const values = {
-    View: class {}, div: element, image: element, svg: element, h_flex: element,
+    View: class {}, div: element, image: element, svg: element, h_flex: element, v_flex: element,
     agents: () => list, terminals: () => list.map((a) => ({ address: a.address, state: "live", labels: {} })),
-    panes: () => list.map((a) => ({ pane: a.pane, tab: a.tab, terminal: a.address, program: a.program, title: a.title })),
-    focused: () => null, spaces: () => [{ tabs: [{ id: "tab1", name: "Project", named: true }] }],
-    hc: async () => ({ code: 0 }), run: () => {}, shared: () => "priority", setAgentOrder: () => {},
+    panes: () => list.map((a) => ({ pane: a.pane, tab: a.tab, terminal: a.address, program: a.program, title: a.title, cwd: paneCwds[a.pane] ?? "/Users/dev/codes/project" })),
+    focused: () => null, spaces: () => [{ id: "s1", folder: "/Users/dev/codes/project", tabs }],
+    home: () => homeDir,
+    hc: async () => ({ code: 0 }), run: () => {}, shared: (k: string) => k === "agents.sort" ? "priority" : null, setAgentOrder: () => {},
     window: () => ({ visible: true }), layoutOptions: () => ({}), layout: () => ({ id: "sidebar", size: { px: 268 } }),
     localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) },
     theme: () => new Proxy({}, { get: () => "#000000" }),
@@ -134,3 +135,77 @@ test("an agent row's hover label previews its note and where it lives", () => {
   expect(tip).toContain("Summary: Waiting on the token");
   expect(tip).toContain("Project");
 });
+
+test("priority sections render in exact order Needs you, Done, Working, Recently, Idle with a single Recently header", () => {
+  const now = Date.now();
+  const { agents } = harness({
+    list: [
+      { ...agent("t-idle", "idle"), since: now - 5 * 60 * 60 * 1000 },
+      { ...agent("t-recent-1", "idle"), since: now - 5 * 60 * 1000 },
+      { ...agent("t-working", "working"), since: now - 2 * 60 * 1000 },
+      { ...agent("t-done", "done"), since: now - 1 * 60 * 1000 },
+      { ...agent("t-blocked", "blocked"), since: now - 3 * 60 * 1000 },
+      // Second recently-idle agent with an older changed.at than t-idle's changed.at
+      // (previously caused two separate Recently sections).
+      { ...agent("t-recent-2", "idle"), since: now - 20 * 60 * 1000 },
+    ],
+    changed: {
+      "t-idle": { s: "idle", at: now - 3 * 60 * 60 * 1000 },
+      "t-recent-1": { s: "idle", at: now - 5 * 60 * 1000 },
+      "t-recent-2": { s: "idle", at: now - 6 * 60 * 60 * 1000 },
+      "t-working": { s: "working", at: now - 2 * 60 * 1000 },
+      "t-done": { s: "done", at: now - 1 * 60 * 1000 },
+      "t-blocked": { s: "blocked", at: now - 3 * 60 * 1000 },
+    },
+  });
+  const sectionIds = idsOf(agents.rows({}, false)).filter((id) => id.startsWith("agent-section-"));
+  expect(sectionIds).toEqual([
+    "agent-section-status-blocked",
+    "agent-section-status-done",
+    "agent-section-status-working",
+    "agent-section-status-recent",
+    "agent-section-status-idle",
+  ]);
+});
+
+test("agent row follows tab name live, shows machine on the same line, and shows path below", () => {
+  const now = Date.now();
+  const tabs = [
+    { id: "tab1", name: "Fix OAuth login", named: true },
+    { id: "tab2", name: "2", named: false },
+  ];
+  const { agents } = harness({
+    list: [
+      { ...agent("t1", "working"), tab: "tab1" },
+      { ...agent("devbox/t2", "working"), tab: "tab2", labels: { "hctui.goal": "Review gateway" } },
+    ],
+    tabs,
+    paneCwds: {
+      "p-t1": "/Users/dev/codes/herdr-app",
+      "p-devbox/t2": "/data00/codes/gateway",
+    },
+    changed: {
+      t1: { s: "working", at: now - 60 * 1000 },
+      "devbox/t2": { s: "working", at: now - 30 * 1000 },
+    },
+  });
+  const textOf = (tree: unknown, id: string) => {
+    let found: unknown[] | null = null;
+    walk(tree, (el) => { if (STATES.get(el)!.id === id) found = STATES.get(el)!.nodes; });
+    return found;
+  };
+  let tree = agents.rows({}, false);
+  expect(textOf(tree, "agent-name-t1")).toEqual(["Fix OAuth login"]);
+  expect(textOf(tree, "agent-machine-t1")).toEqual(["This computer"]);
+  expect(textOf(tree, "agent-path-t1")).toEqual(["~/codes/herdr-app"]);
+  expect(textOf(tree, "agent-name-devbox/t2")).toEqual(["Review gateway"]);
+  expect(textOf(tree, "agent-machine-devbox/t2")).toEqual(["devbox"]);
+  expect(textOf(tree, "agent-path-devbox/t2")).toEqual(["/data00/codes/gateway"]);
+
+  // Renaming the tab updates the agent row's name immediately.
+  tabs[0].name = "Renamed tab";
+  tree = agents.rows({}, false);
+  expect(textOf(tree, "agent-name-t1")).toEqual(["Renamed tab"]);
+});
+
+
