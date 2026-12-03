@@ -185,11 +185,20 @@ Each file is one whole window. `layout.switch` (`ctrl-shift-l`) cycles
 through them, `layout.switch {name}` picks one; `shared("layout")` is the
 shown one's name. The default is `main` ("Herdr"). Its active tab joins
 the terminal surface, with Files and Changes beside the panes when open.
-`sheet-side` groups spaces by machine and shows agents and their helpers.
-Under a space with busy tabs, its row nests those tabs (the one the space is
-showing, and any tab with a working agent or a command still running); the
-space's chevron or a click on its row folds them. Its space menu also offers
-the last closed spaces, which reopen at their folder. `sheet-tabs` shows tabs,
+`sheet-side` groups spaces by machine, shows each space's folder path, and shows
+agents and their helpers. Clicking `+` opens a folder picker dialog to choose
+the new space's machine and path (with directory browsing on local and remote
+machines, plus the system picker locally), and the sidebar's New Agent button
+opens the New Agent dialog (first message, engine/model/effort, recent setups,
+computer switcher, directory breadcrumbs/browser/recent folders, permission mode
+and optional worktree). Clicking the Spaces or Agents heading collapses that section independently to
+its header (so the other takes the remaining sidebar, or both stay collapsed).
+Under a space with working agents, its row nests only those working-agent tabs
+with each tab's path (other tabs stay in the top tab bar); the space's chevron
+or a click on its row folds them. In Priority mode, Agents sections appear in
+order: Needs you, Done, Working, Recently, Idle; each agent row follows its tab
+name, shows its machine name on the same line, and shows its folder path below.
+Its space menu also offers the last closed spaces, which reopen at their folder. `sheet-tabs` shows tabs,
 opens the new-tab menu and remembers the Files or Changes panel per space. The
 welcome sets which panels are available in shared `"workspace.panels"`.
 `sheet-pane` draws pane headers. There is no status row; the agent count sits

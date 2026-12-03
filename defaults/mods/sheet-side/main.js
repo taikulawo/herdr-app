@@ -3,13 +3,17 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
+import { NewAgentDialog } from "./new-agent.js";
+import { NewSpaceDialog } from "./new-space.js";
 import { SpaceList } from "./spaces.js";
-import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSplit, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
+import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSplit, sectionCollapsed, sidebarMode, syncSectionCollapse, rememberWidth, toggleSection, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
+    if (options?.dialog === "new-space") { this.dialog = new NewSpaceDialog(options, cx); return; }
+    if (options?.dialog === "new-agent") { this.dialog = new NewAgentDialog(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
     if (this.part === "spaces") {
@@ -26,14 +30,27 @@ export default class SheetSide extends View {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(icon(glyph, 15));
   }
 
-  search(t, mac, width) {
-    const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
+  search(t, mac, width, showHint = true) {
+    const hint = showHint ? formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac) : "";
     return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(7)
       .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
       .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
       .when(Boolean(hint) && width >= 210, el => el.child(div().flex_none().text_size(11).child(hint)));
+  }
+
+  newAgentButton(t, compact = false) {
+    return h_flex().id("sheet-new-agent").h(28).px(compact ? 7 : 9).gap(4).flex_none()
+      .items_center().justify_center().rounded(7)
+      .border_1().border_color(t.input).bg(t.raised)
+      .text_size(12).font_medium().text_color(t.foreground)
+      .hover(s => s.bg(t.selected)).cursor_pointer()
+      .tooltip("新建 Agent")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => openOverlay({ mod: "sheet-side", kind: "dialog", width: 540, height: 620, props: { dialog: "new-agent" } }))
+      .child(icon("plus", 13))
+      .when(!compact, el => el.child("新增 Agent"));
   }
 
   top(t, narrow, mac, width) {
@@ -50,17 +67,34 @@ export default class SheetSide extends View {
     // The window buttons take this row's left side, so the search field sits under them.
     // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
     if (hasLights) return h_flex().size_full().pt(11).pr(8).items_center().justify_end().child(toggle);
-    return h_flex().size_full().pt(11).pl(10).pr(8).gap(3).items_center().child(this.search(t, mac, width)).child(toggle);
+    return h_flex().size_full().pt(11).pl(10).pr(8).gap(5).items_center()
+      .child(this.search(t, mac, width, false))
+      .child(this.newAgentButton(t, width < 240))
+      .child(toggle);
   }
 
-  // "Agents 12": the window has no status row to count them. Grouped by space, no
-  // "Needs you" group says how many need you, so the heading does.
-  agentsTitle(t) {
+  // "Agents 12": the window has no status row to count them. Grouped by space
+  // (or when collapsed), no "Needs you" group says how many need you, so the heading does.
+  agentsTitle(t, collapsed = false) {
     const list = agents();
-    const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
+    const needs = (collapsed || groupedBySpace()) ? list.filter(a => a.status === "blocked").length : 0;
     return h_flex().gap(6).items_center().child("Agents")
       .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(list.length))))
       .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
+  }
+
+  spacesTitle(t, count, collapsed) {
+    return h_flex().gap(6).items_center().child("Spaces")
+      .when(collapsed && count > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(count))));
+  }
+
+  sectionToggle(t, id, label, title, collapsed, onToggle) {
+    return h_flex().id(id).flex_1().min_w(0).h_full().gap(5).items_center().rounded(6)
+      .cursor_pointer().hover(s => s.text_color(t.foreground))
+      .tooltip(collapsed ? `Expand ${label}` : `Collapse ${label}`)
+      .on_click(onToggle)
+      .child(icon(`chevron-${collapsed ? "right" : "down"}`, 11))
+      .child(title);
   }
 
   heading(t, title) {
@@ -100,12 +134,15 @@ export default class SheetSide extends View {
 
   spaceList(t, narrow, mac, width) {
     const searchRow = mac && !narrow && !window()?.fullscreen;
+    const collapsedPx = searchRow ? 62 : 34;
+    const folded = !narrow && sectionCollapsed("spaces");
+    if (!checking()) syncSectionCollapse("spaces", narrow, collapsedPx);
     const allSpaces = spaces();
-    const spaceRows = this.spaces.rows(t, narrow, allSpaces);
+    const spaceRows = folded ? [] : this.spaces.rows(t, narrow, allSpaces);
     // Fit content: the rows it shows, plus the heading (and the search row on macOS).
-    if (!narrow) fitSplit("spaces", spaceRows.filter(Boolean).length + 1 + (searchRow ? 1 : 0));
+    if (!narrow && !folded) fitSplit("spaces", spaceRows.filter(Boolean).length + 1 + (searchRow ? 1 : 0));
     const active = allSpaces.find(s => s.active)?.id;
-    if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
+    if (!folded && (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow)) {
       this.revealed = active;
       this.revealedAt = this.spaces.activeAt;
       this.narrow = narrow;
@@ -115,11 +152,17 @@ export default class SheetSide extends View {
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
-      .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
+      .when(searchRow, el => el.child(h_flex().flex_none().px(8).gap(6).items_center()
+        .child(this.search(t, mac, width, false))
+        .child(this.newAgentButton(t, width < 215))))
+      .child(this.heading(t, narrow ? "" : this.sectionToggle(
+        t, "sheet-spaces-toggle", "Spaces", this.spacesTitle(t, allSpaces.length, folded), folded,
+        () => toggleSection("spaces", collapsedPx),
+      )).mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
-        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
-      .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
+        .child(this.button(t, "sheet-new-space", "plus", "New space",
+          () => openOverlay({ mod: "sheet-side", kind: "dialog", width: 520, height: 480, props: { dialog: "new-space" } }))))
+      .when(!folded, el => el.child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => {
           if (this.spaces.activeAt < 0) return;
@@ -127,24 +170,30 @@ export default class SheetSide extends View {
           cx.notify();
         })
         .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-        .children(spaceRows));
+        .children(spaceRows)));
   }
 
   agentList(t, narrow) {
+    const collapsedPx = 34;
+    const folded = !narrow && sectionCollapsed("agents");
+    if (!checking()) syncSectionCollapse("agents", narrow, collapsedPx);
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
-    const rows = this.agents.rows(t, narrow);
+    const rows = folded ? [] : this.agents.rows(t, narrow);
     // Fit content: the rows it shows, plus the heading (or the empty note).
-    if (!narrow) fitSplit("agents", rows.length + (agents().length === 0 ? 3 : 1));
+    if (!narrow && !folded) fitSplit("agents", rows.length + (agents().length === 0 ? 3 : 1));
     return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
-      .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
+      .when(!narrow, el => el.child(this.heading(t, this.sectionToggle(
+        t, "sheet-agents-toggle", "Agents", this.agentsTitle(t, folded), folded,
+        () => toggleSection("agents", collapsedPx),
+      )).mx(8).mt(folded ? 2 : 6).child(sort)))
+      .when(!narrow && !folded && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
-      .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
-        .overflow_y_scrollbar().mode("hover").children(rows))
+      .when(!folded, el => el.child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
+        .overflow_y_scrollbar().mode("hover").children(rows)))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));
@@ -153,6 +202,7 @@ export default class SheetSide extends View {
   render() {
     const t = theme();
     if (this.menu) return this.menu.render(t);
+    if (this.dialog) return this.dialog.render(t);
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
     const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;

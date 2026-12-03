@@ -20,8 +20,14 @@ function harness({ mode = "half", weights = { spaces: 1, agents: 1 } as Record<s
     shared: (key: string) => sharedStore[key] ?? null,
     window: () => ({ platform: "linux" }),
   };
-  const mod = new Function(...Object.keys(values), `${source}\nreturn { fitSplit };`)(...Object.values(values)) as { fitSplit: (part: string, rows: number) => void };
-  return { fit: mod.fitSplit, calls, sharedStore, weights };
+  const mod = new Function(...Object.keys(values), `${source}\nreturn { fitSplit, toggleSection, sectionCollapsed, foldedSections, syncSectionCollapse };`)(...Object.values(values)) as {
+    fitSplit: (part: string, rows: number) => void;
+    toggleSection: (part: string, px: number) => void;
+    sectionCollapsed: (part: string) => boolean;
+    foldedSections: () => Record<string, boolean>;
+    syncSectionCollapse: (part: string, narrow: boolean, px: number) => void;
+  };
+  return { fit: mod.fitSplit, ...mod, calls, sharedStore, weights, tree };
 }
 
 test("Fit content grows a list with its rows and sets it once", () => {
@@ -60,3 +66,45 @@ test("Fit content never asks for less than an even share or more than a full lis
   fit("agents", 400);
   expect(calls).toEqual([["layout.resize", { id: "agents", weight: 40 }]]);
 });
+
+test("Spaces and Agents collapse independently so one or both can stay collapsed", () => {
+  const h = harness({ weights: { spaces: 2, agents: 3 } });
+  h.toggleSection("spaces", 62);
+  expect(h.sectionCollapsed("spaces")).toBe(true);
+  expect(h.sectionCollapsed("agents")).toBe(false);
+  expect(h.calls).toEqual([["layout.resize", { id: "spaces", px: 62 }]]);
+  // Fit content does not override weights while a section is collapsed.
+  h.calls.length = 0;
+  h.fit("agents", 8);
+  expect(h.calls).toEqual([]);
+  // Collapsing Agents while Spaces is collapsed keeps Spaces collapsed too.
+  h.toggleSection("agents", 34);
+  expect(h.sectionCollapsed("spaces")).toBe(true);
+  expect(h.sectionCollapsed("agents")).toBe(true);
+  expect(h.calls).toEqual([["layout.resize", { id: "agents", px: 34 }]]);
+  // Expanding each restores its saved weight independently.
+  h.calls.length = 0;
+  h.toggleSection("agents", 34);
+  expect(h.sectionCollapsed("spaces")).toBe(true);
+  expect(h.sectionCollapsed("agents")).toBe(false);
+  expect(h.calls).toEqual([["layout.resize", { id: "agents", weight: 3 }]]);
+  h.calls.length = 0;
+  h.toggleSection("spaces", 62);
+  expect(h.foldedSections()).toEqual({});
+  expect(h.calls).toEqual([["layout.resize", { id: "spaces", weight: 2 }]]);
+});
+
+test("syncSectionCollapse restores weight on narrow rail and reapplies collapsed px when expanded", () => {
+  const h = harness();
+  h.toggleSection("spaces", 62);
+  const spacesNode = h.tree.children[0].children[0] as any;
+  spacesNode.size = { px: 62 };
+  h.calls.length = 0;
+  h.syncSectionCollapse("spaces", true, 62);
+  expect(h.calls).toEqual([["layout.resize", { id: "spaces", weight: 1 }]]);
+  spacesNode.size = { weight: 1 };
+  h.calls.length = 0;
+  h.syncSectionCollapse("spaces", false, 34);
+  expect(h.calls).toEqual([["layout.resize", { id: "spaces", px: 34 }]]);
+});
+

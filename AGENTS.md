@@ -72,6 +72,12 @@ checked on those systems, not only by cross-compiling.
 
 `just build`, `just test` (what CI runs, on Linux), `just check` (the tests).
 `just install` builds and installs the desktop app using the platform installer.
+During local development, after finishing code changes and verifying tests pass,
+automatically package and install the updated desktop app bundle: on macOS run
+`HERDR_APP_BUNDLE=/Applications/Herdr.app bash scripts/install-macos` (or
+`just install` with `HERDR_APP_BUNDLE=/Applications/Herdr.app`; set `ZIG=<path>`
+if `zig` is not on `PATH`) so `/Applications/Herdr.app` stays the single updated
+bundle without leaving a duplicate `~/Applications/Herdr.app`.
 On Windows it updates `%LOCALAPPDATA%\Programs\herdr-app` and the Start menu;
 quit and reopen Herdr to use the new build. Windows recipes use PowerShell by default;
 `just --shell pwsh --shell-arg -Command <recipe>` uses pwsh.
