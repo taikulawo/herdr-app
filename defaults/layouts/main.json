@@ -217,6 +217,22 @@
           "label": "Folded"
         }
       ]
+    },
+    "sidebar_split": {
+      "kind": "choice",
+      "label": "Sidebar split",
+      "description": "How the Spaces and Agents lists share the sidebar. Fit grows each to its content, leaving the other the rest; Half always splits it evenly. Your own drag of the line is kept.",
+      "default": "half",
+      "choices": [
+        {
+          "value": "half",
+          "label": "Half"
+        },
+        {
+          "value": "fit",
+          "label": "Fit content"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",
