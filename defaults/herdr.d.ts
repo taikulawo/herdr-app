@@ -254,6 +254,11 @@ export interface PaneInfo {
   /** Solid program background as #rrggbb under an opted-in header, including
    *  the pane's veil. Null when the app draws the usual header. Live. */
   program_background: string | null;
+  /** A command the terminal is busy with, as a person would name it ("cargo test",
+   *  "nvim src/ui.rs"); null at a shell's prompt, in a mod pane, or for an agent
+   *  (whose status is its own). From the core's live foreground process, else the
+   *  launch line. Live. */
+  running: string | null;
 }
 
 /** Every pane in every tab. A pane header mod finds its own with

@@ -209,6 +209,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
                 "app": "pi",
                 "program": program,
                 "program_background": null,
+                "running": null,
                 "focused": true,
                 "zoomed": false,
                 "movable": true
