@@ -201,6 +201,22 @@
           "label": "Folded"
         }
       ]
+    },
+    "working_tabs": {
+      "kind": "choice",
+      "label": "Working tabs",
+      "description": "Busy tabs under their space in the sidebar. Your own folds are kept.",
+      "default": "show",
+      "choices": [
+        {
+          "value": "show",
+          "label": "Show"
+        },
+        {
+          "value": "folded",
+          "label": "Folded"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

@@ -151,6 +151,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
         ("appHome", json!("/fixture/app")),
         ("checking", json!(false)),
         ("machines", json!([{ "name": null, "layout": "ready" }])),
+        ("recentSpaces", json!([{ "name": "api", "folder": "/fixture/api" }])),
         (
             "spaces",
             json!([{
@@ -192,6 +193,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
                 "program": program,
                 "title": "Main",
                 "seq": 1,
+                "labels": {},
                 "focused": true
             }]),
         ),
@@ -208,6 +210,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
                 "app": "pi",
                 "program": program,
                 "program_background": null,
+                "running": null,
                 "focused": true,
                 "zoomed": false,
                 "movable": true

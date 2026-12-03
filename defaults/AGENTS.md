@@ -125,7 +125,7 @@ the highlighted line shows where it will land.
   split right and down. One nobody named is called by its place (1, 2,
   ...), as in Herdr; `tab.rename` names it ("fix login"). A space
   has one or more; closing the last one closes the space (it stays in
-  `recent`).
+  `recent`, and `recentSpaces()` lets a mod offer it back).
   The + menu opens agents in unnamed tabs. The tab bar follows the
   agent and shows the shell again after exit. Double-click a tab to set its name.
 - A tab can be **settled** (`tab.settle`): put away on this screen, still running;
@@ -186,12 +186,18 @@ through them, `layout.switch {name}` picks one; `shared("layout")` is the
 shown one's name. The default is `main` ("Herdr"). Its active tab joins
 the terminal surface, with Files and Changes beside the panes when open.
 `sheet-side` groups spaces by machine and shows agents and their helpers.
-`sheet-tabs` shows tabs, opens the new-tab menu and remembers the Files or
-Changes panel per space. The welcome sets which panels are available in
-shared `"workspace.panels"`. `sheet-pane` draws pane headers. There is no
-status row; the agent count sits in the Agents heading (with how many need
-you when agents are grouped by space), and pane headers
-show their folder's git branch.
+Under a space with busy tabs, its row nests those tabs (the one the space is
+showing, and any tab with a working agent or a command still running); the
+space's chevron or a click on its row folds them. Its space menu also offers
+the last closed spaces, which reopen at their folder. `sheet-tabs` shows tabs,
+opens the new-tab menu and remembers the Files or Changes panel per space. The
+welcome sets which panels are available in shared `"workspace.panels"`.
+`sheet-pane` draws pane headers. There is no status row; the agent count sits
+in the Agents heading (with how many need you when agents are grouped by
+space), and pane headers show their folder's git branch. An agent's task note
+(`agent-note`, written to its terminal as `hctui.goal` and `hctui.summary`)
+titles its sidebar row when it has no name; an agent that finished in the last
+two hours stays under Recently until you look at it or clear it.
 
 Under Settings > Look, Pane gaps sets the space between split panes
 (off, 4, 8 or 12), and Sidebar button chooses whether the button folds
@@ -199,14 +205,18 @@ the sidebar to a rail or hides it. Space marks shows each space as a
 color dot or as a colored square with its first letter or leading emoji,
 also on the rail. Helpers sets whether an agent's helpers start shown or
 folded; a person's own fold per agent is kept across restarts, and a
-helper that needs you always shows. These choices are saved under
+helper that needs you always shows. Working tabs sets whether a busy
+space starts with its tabs shown or folded; a person's own fold per space
+is kept across restarts. These choices are saved under
 `settings.json`'s `layouts.main` as `pane_gaps`, `sidebar_button`,
-`space_marks` and `helpers`. The sidebar remembers its size, and machine
-groups remember their folds. The Idle section remembers whether it is
-open. Other agent groups fold for the current session.
+`space_marks`, `helpers` and `working_tabs`. The sidebar remembers its size,
+and machine groups remember their folds. The Idle section remembers whether
+it is open. Other agent groups fold for the current session.
 
 Herdr also ships `terminals` ("Terminals", with tabs in the title bar and
 a space picker) and `win98` ("Herdr 98", a desktop in the `win98` mod).
+`agent-note` ("Task note", no place) is the dialog for an agent's goal and
+summary: it writes them with `hc label` and the sidebar's row menu opens it.
 Add a layout by writing a new file. The Files panel supports Windows folder paths with spaces,
 parentheses and apostrophes, and preserves Unicode file and folder names
 (including Chinese). Directory links expand as folders; their contents load
@@ -1395,10 +1405,12 @@ All of it is in `herdr.d.ts`. In short:
   machine, branch), `machines()` (name, null for this computer; layout:
   `loading`, `ready`, or `unavailable` on this connection; loading ends on
   the first read even if it fails, and offline machines are unavailable),
-  `agents()` (status, app, space, tab, pinned, focused and `since`, which is
-  null when the initial time is unknown and stays the same when looking at a
-  "done" agent on any Herdr client turns it "idle"), `terminals()` (every core
-  terminal), `focused()`, `layout()`, `theme()` (every color by
+  `agents()` (status, app, space, tab, pinned, focused, `labels` — every label
+  on its terminal — and `since`, which is null when the initial time is unknown
+  and stays the same when looking at a "done" agent on any Herdr client turns it
+  "idle"), `terminals()` (every core terminal), `recentSpaces()` (spaces closed
+  on this screen, newest first, each with its name and folder),
+  `focused()`, `layout()`, `theme()` (every color by
   name: background (the terminals', cards), canvas (behind cards), chrome
   (sidebars, bars), surface, popover, raised, hover, selected, border,
   input (a stronger border), foreground, muted, dim, accent,
@@ -1414,6 +1426,8 @@ All of it is in `herdr.d.ts`. In short:
   the keyboard is reported the same way; pane commands without a `pane` still act on
   the focused pane under the window. Check `focused()?.pane` before offering pane controls.
   `panes()` still lists only model panes; none is focused while a terminal block is.
+  `panes()[i].running` names the command a terminal is busy with ("cargo test"),
+  and is null at a shell's prompt, in a mod pane or for an agent.
   `terminalRows(terminal, from, count)` reads up to 128 terminal rows with their cell
   text, widths and wraps for copy-mode motions and searches, or returns null without
   an attached view. Reading rows does not subscribe to terminal output.

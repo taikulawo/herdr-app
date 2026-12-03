@@ -203,6 +203,48 @@ pub fn of(app: Option<&str>, argv: &[String]) -> Value {
     TABLE.with(|t| resolve(&t.borrow(), app, argv))
 }
 
+/// A command a terminal is busy with, as a person would name it ("cargo test",
+/// "nvim src/ui.rs"), or None at a shell's prompt. `foreground` is the core's
+/// live foreground process `{ name, argv, pid }`, when it reports one; the
+/// launch `argv` stands in otherwise (a shell at rest is not busy; `sleep 30`
+/// started in one is). An agent reports its own status instead.
+pub fn running_command(app: Option<&str>, launch: &[String], foreground: Option<&Value>) -> Option<String> {
+    if app.is_some_and(|a| !a.is_empty()) {
+        return None;
+    }
+    let strings = |v: &Value| -> Vec<String> {
+        v.get("argv").and_then(Value::as_array).into_iter().flatten().filter_map(|a| a.as_str().map(str::to_owned)).collect()
+    };
+    let command = |name: &str, argv: &[String]| -> Option<String> {
+        if !argv.is_empty() {
+            let head = base(&argv[0]);
+            if argv.len() == 1 {
+                return (!head.is_empty()).then(|| head.to_owned());
+            }
+            return Some(format!("{head} {}", argv[1..].join(" ")));
+        }
+        (!name.is_empty()).then(|| name.to_owned())
+    };
+    if let Some(fg) = foreground.filter(|f| f.get("pid").and_then(Value::as_u64).unwrap_or(1) > 0) {
+        let argv = strings(fg);
+        let name = fg.get("name").and_then(Value::as_str).unwrap_or_default();
+        // A shell in front is the prompt (or a shell at work, as `sh -c ...` says).
+        if TABLE.with(|t| t.borrow().shells.iter().any(|s| s == base(name))) && argv.len() <= 1 {
+            return None;
+        }
+        if argv.is_empty() && name.is_empty() {
+            return None;
+        }
+        return command(name, &argv);
+    }
+    let argv: Vec<String> = launch.to_vec();
+    let first = argv.first()?;
+    if TABLE.with(|t| t.borrow().shells.iter().any(|s| s == base(first))) && argv.len() <= 1 {
+        return None;
+    }
+    command("", &argv)
+}
+
 /// How the app calls an agent ("Kiro finished"), from its 7501 `app`: the
 /// name `of` shows for it (the person's `programs.json` included), else the `app`.
 pub fn name(app: &str) -> String {
@@ -456,6 +498,23 @@ mod tests {
         assert_eq!(key(None, &[r"C:\Program Files\PowerShell\7\pwsh.exe", "-NoExit", "-Command", &line]), "codex");
         assert_eq!(key(None, &[r"C:\Program Files\PowerShell\7\pwsh.exe"]), "shell");
         assert_eq!(key(None, &[r"C:\Windows\powershell.exe"]), "shell");
+    }
+
+    #[test]
+    fn a_terminals_busy_command_names_what_runs_and_a_prompt_names_nothing() {
+        let fg = |name: &str, argv: &[&str]| json!({ "name": name, "pid": 7, "argv": argv });
+        // A shell at its prompt is not busy; a command in front of it is.
+        assert_eq!(running_command(None, &[], Some(&fg("zsh", &["zsh"]))), None);
+        assert_eq!(running_command(None, &[], Some(&fg("zsh", &[]))), None);
+        assert_eq!(running_command(None, &[], Some(&fg("cargo", &["cargo", "test", "--lib"]))).as_deref(), Some("cargo test --lib"));
+        assert_eq!(running_command(None, &[], Some(&fg("nvim", &["nvim"]))).as_deref(), Some("nvim"));
+        // `sh -c "sleep 30"` is a shell, but one running a command line.
+        assert_eq!(running_command(None, &[], Some(&fg("sh", &["sh", "-c", "sleep 30"]))).as_deref(), Some("sh -c sleep 30"));
+        // The launch line stands in when no foreground is reported.
+        assert_eq!(running_command(None, &["/bin/zsh".into()], None), None);
+        assert_eq!(running_command(None, &["sleep".into(), "30".into()], None).as_deref(), Some("sleep 30"));
+        // An agent's status is its own; it is never a busy terminal.
+        assert_eq!(running_command(Some("claude-code"), &["claude".into()], Some(&fg("claude", &["claude"]))), None);
     }
 
     #[cfg(unix)]

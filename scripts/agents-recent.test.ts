@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+
+// The shipped agents panel's Recently section, without a window or a core.
+const source = (await readFile(new URL("../defaults/mods/sheet-side/agents.js", import.meta.url), "utf8"))
+  .replace(/^import .*;\n/gm, "").replace(/^export /gm, "");
+
+class Element {
+  id = "";
+  nodes: unknown[] = [];
+  constructor() {
+    const state = { id: "", nodes: [] as unknown[] };
+    let proxy: Element;
+    proxy = new Proxy(function () {} as any, {
+      get: (_target, key: string) => key === "then" || key === "catch" ? undefined : (...args: unknown[]) => {
+        if (key === "id") state.id = args[0] as string;
+        if (key === "when" && args[0]) (args[1] as (el: Element) => void)(proxy);
+        if (key === "child") state.nodes.push(args[0]);
+        if (key === "children") state.nodes.push(...(args[0] as unknown[]));
+        return proxy;
+      },
+      apply: () => proxy,
+    });
+    STATES.set(proxy, state);
+    return proxy;
+  }
+}
+const STATES = new WeakMap<object, { id: string; nodes: unknown[] }>();
+const element = () => new Element();
+
+function harness({ list = [] as any[], changed = {} as Record<string, { s: string; at: number }>, dismissed = {} } = {}) {
+  const storage = new Map<string, string>();
+  if (Object.keys(changed).length) storage.set("agents.changed", JSON.stringify(changed));
+  if (Object.keys(dismissed).length) storage.set("recent.dismissed", JSON.stringify(dismissed));
+  const values = {
+    View: class {}, div: element, image: element, svg: element, h_flex: element,
+    agents: () => list, terminals: () => list.map((a) => ({ address: a.address, state: "live", labels: {} })),
+    panes: () => list.map((a) => ({ pane: a.pane, tab: a.tab, terminal: a.address, program: a.program, title: a.title })),
+    focused: () => null, spaces: () => [{ tabs: [{ id: "tab1", name: "Project", named: true }] }],
+    hc: async () => ({ code: 0 }), run: () => {}, shared: () => "priority", setAgentOrder: () => {},
+    window: () => ({ visible: true }), layoutOptions: () => ({}), layout: () => ({ id: "sidebar", size: { px: 268 } }),
+    localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) },
+    theme: () => new Proxy({}, { get: () => "#000000" }),
+  };
+  const AgentList = new Function(...Object.keys(values), `${source}\nreturn AgentList;`)(...Object.values(values));
+  const agents = new AgentList({ timer: { every() {} } }, true);
+  agents.idleOpen = true;
+  return { agents, storage };
+}
+
+function idsOf(node: unknown, ids: string[] = []): string[] {
+  if (Array.isArray(node)) { for (const child of node) idsOf(child, ids); return ids; }
+  const state = STATES.get(node as object);
+  if (!state) return ids;
+  if (state.id) ids.push(state.id);
+  for (const child of state.nodes) idsOf(child, ids);
+  return ids;
+}
+
+const agent = (address: string, status = "idle") => ({
+  address, pane: `p-${address}`, tab: "tab1", space: "s1", space_name: "Project",
+  program: { name: "Claude", key: "claude", agent: true }, title: address, status, seq: 1,
+});
+
+test("an idle agent that worked within two hours reads as Recently, not Idle", () => {
+  const now = Date.now();
+  const { agents } = harness({
+    list: [agent("t1"), agent("t2")],
+    changed: { t1: { s: "idle", at: now - 30 * 60 * 1000 }, t2: { s: "idle", at: now - 3 * 60 * 60 * 1000 } },
+  });
+  const ids = idsOf(agents.rows({}, false));
+  expect(ids).toContain("agent-section-status-recent");
+  expect(ids).toContain("agent-section-status-idle");
+  // t1 is in Recently; t2 aged out to Idle.
+  expect(ids).toContain("agent-recent-x-t1");
+  expect(ids).not.toContain("agent-recent-x-t2");
+});
+
+test("a dismissed Recently row moves to Idle and stays there until it works again", () => {
+  const now = Date.now();
+  const { agents, storage } = harness({
+    list: [agent("t1")],
+    changed: { t1: { s: "idle", at: now - 30 * 60 * 1000 } },
+  });
+  expect(agents.dismissed("t1")).toBe(false);
+  agents.dismiss("t1");
+  expect(JSON.parse(storage.get("recent.dismissed")!)).toHaveProperty("t1");
+  expect(agents.dismissed("t1")).toBe(true);
+  const ids = idsOf(agents.rows({}, false));
+  expect(ids).not.toContain("agent-recent-x-t1");
+  // Working again is a later change, so the dismissal no longer applies.
+  agents.changed.t1 = { s: "working", at: Date.now() + 1 };
+  expect(agents.dismissed("t1")).toBe(false);
+});
+
+test("the core's own clock marks a just-finished agent Recently on a fresh window", () => {
+  const now = Date.now();
+  // A window that only just opened has no change stamp of its own; the core's
+  // `since` says when the agent stopped.
+  const { agents } = harness({ list: [{ ...agent("t1"), since: now - 10 * 60 * 1000 }, { ...agent("t2"), since: now - 5 * 60 * 60 * 1000 }] });
+  agents.idleOpen = true;
+  const ids = idsOf(agents.rows({}, false));
+  expect(ids).toContain("agent-recent-x-t1");
+  expect(ids).not.toContain("agent-recent-x-t2");
+});

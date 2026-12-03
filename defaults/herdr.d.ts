@@ -159,6 +159,12 @@ export function machines(): { name: string | null; layout: "loading" | "ready" |
 /** Spaces in order. Mods re-render when they change. */
 export function spaces(): SpaceInfo[];
 
+/** Spaces closed on this screen, newest first, for reopening them (the app's
+ *  own reopen list, kept in view.json). Each was closed with `space.close`
+ *  and remembers the name and folder it had; a space opened again at the
+ *  same folder leaves the list. */
+export function recentSpaces(): { name: string; folder: string }[];
+
 /** How a terminal shows, from the app's program table (programs.json): the agent's own
  *  report, else the program it runs. Draw `icon` with `svg(icon)` in a color when `tint`
  *  (a one-color glyph), else `image(icon)`. `tile` / `color`: a colored tile with the glyph
@@ -204,6 +210,9 @@ export interface AgentInfo {
   /** Pinned with `terminal.pin`, on any Herdr client. */
   pinned: boolean;
   focused: boolean;
+  /** Every label on its terminal (`hc label`), such as `herdr.seen` or a note a
+   *  client kept there (`hctui.goal`); empty when it has none. Live. */
+  labels: Record<string, string>;
 }
 
 /** Terminals whose program reports a status (agents), in space, tab, pane order. Live. */
@@ -248,6 +257,11 @@ export interface PaneInfo {
   /** Solid program background as #rrggbb under an opted-in header, including
    *  the pane's veil. Null when the app draws the usual header. Live. */
   program_background: string | null;
+  /** A command the terminal is busy with, as a person would name it ("cargo test",
+   *  "nvim src/ui.rs"); null at a shell's prompt, in a mod pane, or for an agent
+   *  (whose status is its own). From the core's live foreground process, else the
+   *  launch line. Live. */
+  running: string | null;
 }
 
 /** Every pane in every tab. A pane header mod finds its own with

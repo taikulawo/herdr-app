@@ -2167,22 +2167,18 @@ impl AppWindow {
                     let title = self.terms.get(&p.id).map(|t| t.view.read(cx).title.clone()).or_else(|| {
                         self.live.get(addr).and_then(|r| r.get("title")).and_then(Value::as_str).map(str::to_owned)
                     });
+                    let rec = self.live.get(addr);
+                    let launch: Vec<String> = rec.and_then(|r| r.get("argv")).and_then(Value::as_array).into_iter().flatten().filter_map(|a| a.as_str().map(str::to_owned)).collect();
+                    let running = crate::programs::running_command(a.and_then(|a| a.app.as_deref()), &launch, rec.and_then(|r| r.get("foreground")));
                     panes.push(json!({
                         "pane": p.id, "terminal": addr, "tab": ctx.id, "title": title.clone().unwrap_or_default(), "name": p.title,
                         "cwd": self.cwds.get(addr), "branch": m.folder_info.get(addr).and_then(|f| f.branch.clone()),
                         "status": m.status(addr), "app": a.and_then(|a| a.app.clone()), "program": self.program(addr),
+                        "running": running,
                         "focused": focused, "zoomed": zoomed, "movable": self.pane_movable(&p.id),
                     }));
                     let Some(status) = m.status(addr) else { continue };
-                    agents.push(json!({
-                        "address": addr, "pane": p.id, "space": pr.id, "space_name": m.space_name(pr, &home),
-                        "tab": ctx.id, "tab_index": ci + 1, "tab_name": Model::tab_name(pr, ctx), "pane_name": p.title,
-                        "status": status, "app": a.and_then(|a| a.app.clone()), "program": self.program(addr), "title": title.unwrap_or_default(),
-                        "seq": a.map(|a| a.seq).unwrap_or(0),
-                        "since": self.live.get(addr).and_then(crate::hc::agent_since),
-                        "pinned": self.live.get(addr).and_then(|r| r.pointer("/labels/herdr.pinned")).and_then(Value::as_str).is_some_and(|v| !v.is_empty()),
-                        "focused": m.active.as_deref() == Some(pr.id.as_str()) && focused_pane.as_deref() == Some(p.id.as_str()),
-                    }));
+                    agents.push(self.agent_json(m, pr, ctx, ci, p, addr, status, a, title, &home, focused_pane.as_deref()));
                 }
             }
         }
@@ -2201,8 +2197,10 @@ impl AppWindow {
         let machines = self.documents.iter().map(|(name, slot)| json!({
             "name": (!name.is_empty()).then_some(name), "layout": slot.layout(),
         })).collect();
+        let recent: Vec<Value> = m.recent.iter().map(|r| json!({ "name": r.name, "folder": r.folder })).collect();
         let mut changed = mods::publish_machines(Value::Array(machines));
         changed |= mods::publish_spaces(Value::Array(spaces));
+        changed |= mods::publish_recent_spaces(Value::Array(recent));
         changed |= mods::publish_agents(Value::Array(agents));
         changed |= mods::publish_panes(Value::Array(panes));
         changed |= mods::publish_focused(focused.unwrap_or(Value::Null));
@@ -2211,6 +2209,54 @@ impl AppWindow {
             self.refresh_snapshot_mods(cx);
         }
         self.write_where(cx);
+    }
+
+    /// One `agents()` row. Shared with the labels-only refresh so both carry the
+    /// same facts (its labels included).
+    #[allow(clippy::too_many_arguments)]
+    fn agent_json(
+        &self,
+        m: &Model,
+        pr: &crate::model::Space,
+        ctx: &crate::model::Tab,
+        ci: usize,
+        p: &Node,
+        addr: &str,
+        status: &'static str,
+        a: Option<&crate::model::Agent>,
+        title: Option<String>,
+        home: &str,
+        focused_pane: Option<&str>,
+    ) -> Value {
+        json!({
+            "address": addr, "pane": p.id, "space": pr.id, "space_name": m.space_name(pr, home),
+            "tab": ctx.id, "tab_index": ci + 1, "tab_name": Model::tab_name(pr, ctx), "pane_name": p.title,
+            "status": status, "app": a.and_then(|a| a.app.clone()), "program": self.program(addr), "title": title.unwrap_or_default(),
+            "seq": a.map(|a| a.seq).unwrap_or(0),
+            "since": self.live.get(addr).and_then(crate::hc::agent_since),
+            "labels": self.live.get(addr).and_then(|r| r.get("labels")).cloned().unwrap_or_else(|| json!({})),
+            "pinned": self.live.get(addr).and_then(|r| r.pointer("/labels/herdr.pinned")).and_then(Value::as_str).is_some_and(|v| !v.is_empty()),
+            "focused": m.active.as_deref() == Some(pr.id.as_str()) && focused_pane == Some(p.id.as_str()),
+        })
+    }
+
+    /// Every `agents()` row for the current model, for a labels-only refresh.
+    fn agent_records(&self) -> Vec<Value> {
+        let m = &self.model;
+        let home = home();
+        let mut agents = Vec::new();
+        for pr in &m.spaces {
+            for (ci, ctx) in pr.tabs.iter().enumerate() {
+                for p in ctx.root.panes() {
+                    let Some(addr) = p.terminal() else { continue };
+                    let Some(status) = m.status(addr) else { continue };
+                    let a = m.agents.get(addr);
+                    let title = self.live.get(addr).and_then(|r| r.get("title")).and_then(Value::as_str).map(str::to_owned);
+                    agents.push(self.agent_json(m, pr, ctx, ci, p, addr, status, a, title, &home, m.focused_pane().as_deref()));
+                }
+            }
+        }
+        agents
     }
 
     /// Tells the core where each terminal lives, in words: the `where` label,
@@ -2529,9 +2575,19 @@ impl AppWindow {
         // A new sub-agent changes only this list; mods that show teams need to redraw.
         let terminals_changed = mods::publish_terminals(list);
         self.tend_terminals(true, window, cx);
-        if terminals_changed {
+        // Every listing's agents carry their terminals' labels (a note a client
+        // wrote, `herdr.pinned`), so a label change reaches the lists even when
+        // no other fact moved.
+        let labels_changed = self.publish_agents_snapshot();
+        if terminals_changed || labels_changed {
             self.refresh_snapshot_mods(cx);
         }
+    }
+
+    /// Publishes `agents()` from the current model and terminals; true when it changed.
+    fn publish_agents_snapshot(&mut self) -> bool {
+        let agents = self.agent_records();
+        mods::publish_agents(Value::Array(agents))
     }
 
     /// Every tick, with or without news from the core: where the terminals go
