@@ -34,7 +34,7 @@ function textOf(node: unknown): string {
   return nodes.map(textOf).join("\u0000");
 }
 
-function harness({ bindings = [] as { keys: string; action: string }[], tab = "pane", target = { pane: "p1", terminal: "t1", id: "s1", space: "s1" } } = {}) {
+function harness({ bindings = [] as { keys: string; action: string }[], tab = "pane", target = { pane: "p1", terminal: "t1", id: "s1", space: "s1" }, pinned = false } = {}) {
   const calls: unknown[][] = [];
   const overlays: unknown[] = [];
   const values = {
@@ -43,7 +43,7 @@ function harness({ bindings = [] as { keys: string; action: string }[], tab = "p
     closeOverlay() {}, openOverlay: (...args: unknown[]) => overlays.push(args),
     theme: () => ({ selected: "selected", hover: "hover", popover: "popover", foreground: "fg", muted: "muted", dim: "dim", border: "border" }),
     keys: () => bindings.map((b) => ({ section: "global", ...b })), window: () => ({ platform: "linux" }),
-    terminals: () => [{ address: "t1" }], spaces: () => [], panes: () => [{ pane: "p1" }],
+    terminals: () => [{ address: "t1", labels: pinned ? { "herdr.pinned": "1" } : {} }], spaces: () => [], panes: () => [{ pane: "p1" }],
     exec: async () => ({ code: 128, stdout: "", stderr: "" }), place: () => null,
   };
   const Menu = new Function(...Object.keys(values), `${source}\nreturn Menu;`)(...Object.values(values));
@@ -67,6 +67,16 @@ test("a command with no binding leaves the hint empty", () => {
   const text = textOf(menu.render());
   expect(text).toContain("Rename");
   expect(text).not.toContain("Ctrl");
+});
+
+test("an agent's row menu sets its note or flips its shared pin", () => {
+  const { menu, calls, overlays } = harness({ tab: "agent", target: { terminal: "t1" }, pinned: true });
+  const text = textOf(menu.render());
+  expect(text).toContain("Set task note");
+  expect(text).toContain("Unpin");
+  menu.choose(1, { notify() {} });
+  expect(calls).toEqual([["terminal.pin", { terminal: "t1", pinned: false }]]);
+  expect(overlays).toEqual([]);
 });
 
 test("a terminal's menu opens its task note for that terminal", () => {
