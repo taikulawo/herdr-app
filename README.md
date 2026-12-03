@@ -40,6 +40,7 @@ The app can help install or update a core it cannot use.
 ## Find your work
 
 A **space** holds work on one machine, usually in one repo. Each space has **tabs**. Split a tab into **panes** to put terminals or mod panels beside each other.
+A space with busy tabs nests them under its sidebar row; click the row or its chevron to fold them. The space's menu offers closed spaces to reopen at their folder.
 
 An unnamed space follows its first terminal's folder. Name a space or tab when you want a label that stays.
 New tabs start in the focused terminal's folder.
@@ -53,6 +54,7 @@ Agents that report status show as:
 - **Idle:** not working, or a finished agent you have looked at.
 
 Click an agent to see it. A worker without a pane opens in **peek**, over your tab. Keep it as a tab if you want it beside your other work.
+An agent that finished in the last two hours stays under **Recently** until you look at it or clear it. Give an agent a task note from its row's menu: a short goal and summary, kept on the terminal so every client shows it, and used as the row's title.
 Ctrl-click a live terminal address in terminal text to peek at it; use Cmd-click on macOS.
 An address such as `t7` means a terminal on the same machine as the terminal showing it. `vps/t7` names one on another machine.
 
