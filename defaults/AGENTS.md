@@ -846,6 +846,9 @@ The main ones:
   children with a pane or `herdr.space` label.
 - Terminals: `terminal.open {argv?, folder?, place?, name?}` (`folder` sets the
   starting directory for tabs and right/down splits, with or without `argv`),
+  `machine.mosh {target, name?}` (a local tab running `mosh user@host[:port]`,
+  which stays connected across sleep and network changes; `name` defaults to
+  the host),
   `terminal.kill {terminal}` (ends the sub-agent tree, stopping at children with a
   pane or `herdr.space` label; core still applies parent-lifetime rules),
   `terminal.keep {terminal, place?}`, `terminal.park {terminal}`,
@@ -1517,7 +1520,9 @@ including a small herdr-core skill you can install with the user's permission.
   `hc label t3 k=v`, `hc send t3 "text"`, `hc wait t3`. `hc --help` for all.
 - Other machines: `hc machine ls`; `hc run --on <machine> ...` starts a
   terminal there (`vps/t7`), `hc exec --on <machine> git status` runs one
-  command there and prints exactly its output.
+  command there and prints exactly its output. `machine.mosh` opens a local
+  terminal running `mosh` to a host instead (Add machine's rows and the
+  sidebar's machines menu offer it); it is not a core machine.
 
 ## Keep in mind
 

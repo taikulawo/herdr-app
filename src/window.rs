@@ -3693,6 +3693,20 @@ impl AppWindow {
                 };
                 self.answer(r);
             }
+            "machine.mosh" => {
+                let target = Self::arg(a, "target").unwrap_or_default();
+                match crate::mosh::argv(target) {
+                    Ok(argv) => {
+                        // The host part, for the tab: "me@box:2222" is "box".
+                        let host = target.trim().trim_start_matches("ssh://").trim_start_matches("mosh://").trim_end_matches('/');
+                        let host = host.rsplit('@').next().unwrap_or(host);
+                        let name = Self::owned(a, "name").unwrap_or_else(|| host.trim_matches(['[', ']']).split(':').next().unwrap_or(host).to_owned());
+                        let r = self.new_tab(None, &name, None, Some(argv), None, true, window);
+                        self.answer(r);
+                    }
+                    Err(e) => self.fail(e),
+                }
+            }
             "terminal.keep" => {
                 let r = self.keep_terminal(Self::arg(a, "terminal").unwrap_or_default(), Self::arg(a, "place").unwrap_or("tab"), window, cx);
                 self.answer(r);
