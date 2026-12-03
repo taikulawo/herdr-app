@@ -210,11 +210,14 @@ also on the rail. Helpers sets whether an agent's helpers start shown or
 folded; a person's own fold per agent is kept across restarts, and a
 helper that needs you always shows. Working tabs sets whether a busy
 space starts with its tabs shown or folded; a person's own fold per space
-is kept across restarts. These choices are saved under
+is kept across restarts. Sidebar split sets whether the Spaces and Agents
+lists share the sidebar evenly (Half) or grow with their rows (Fit content),
+leaving the other the rest; a line the person dragged stays where they put it.
+These choices are saved under
 `settings.json`'s `layouts.main` as `pane_gaps`, `sidebar_button`,
-`space_marks`, `helpers` and `working_tabs`. The sidebar remembers its size,
-and machine groups remember their folds. The Idle section remembers whether
-it is open. Other agent groups fold for the current session.
+`space_marks`, `helpers`, `working_tabs` and `sidebar_split`. The sidebar
+remembers its size, and machine groups remember their folds. The Idle section
+remembers whether it is open. Other agent groups fold for the current session.
 
 Herdr also ships `terminals` ("Terminals", with tabs in the title bar and
 a space picker) and `win98` ("Herdr 98", a desktop in the `win98` mod).

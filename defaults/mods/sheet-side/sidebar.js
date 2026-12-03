@@ -35,6 +35,41 @@ export function findNode(node, id) {
   return null;
 }
 
+// The Spaces/Agents split. With Settings > Look's "Sidebar split" on Fit
+// content, each list grows with the rows it shows and the other takes what is
+// left; Half keeps the even split. A person's own drag of the line wins: once
+// the sizes differ from what this set, it leaves the line alone until the
+// option changes.
+const SPLIT_KEY = "sidebar.split";
+const SPLIT_MAX = 40;
+
+function splitWeight(part) {
+  const node = findNode(layout(), part);
+  return node?.size?.weight ?? null;
+}
+
+export function fitSplit(part, rows) {
+  const fit = layoutOptions().sidebar_split === "fit";
+  const stored = shared(SPLIT_KEY) ?? {};
+  const mine = stored[part];
+  const now = splitWeight(part);
+  if (now === null) return;
+  if (!fit) {
+    // Back to Half: only a size this set goes back to 1; a person's own stays.
+    if (mine !== undefined && now === mine) run("layout.resize", { id: part, weight: 1 });
+    if (mine !== undefined) {
+      const { [part]: _gone, ...rest } = stored;
+      setShared(SPLIT_KEY, Object.keys(rest).length ? rest : null);
+    }
+    return;
+  }
+  // The person moved the line since this last set it: keep their choice.
+  if (mine !== undefined && now !== mine) return;
+  const weight = Math.min(SPLIT_MAX, Math.max(1, rows));
+  if (now !== weight) run("layout.resize", { id: part, weight });
+  if (mine !== weight) setShared(SPLIT_KEY, { ...stored, [part]: weight });
+}
+
 export function toggleSidebar() {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
