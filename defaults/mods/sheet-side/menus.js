@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
+import { closeOverlay, exec, keys, machines, openOverlay, panes, props, recentSpaces, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
@@ -126,8 +126,27 @@ export class SidebarMenu {
       ...(this.git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
       ...(this.git === "linked" ? [worktree("Remove worktree", "remove")] : []),
       { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
+      ...this.reopenItems(),
       { ...command("Close", "x", "space.close"), separated: true },
     ];
+  }
+
+  // A space closed this screen can come back where it was, as the app's own
+  // reopen list remembers it. Newest first; the machine is not remembered, so
+  // it reopens on this computer unless a space already holds that folder.
+  reopenItems() {
+    const closed = recentSpaces();
+    if (!closed.length) return [];
+    const open = new Set(spaces().map(s => s.folder));
+    return closed.filter(r => r.folder && !open.has(r.folder)).slice(0, 3).map((r) => ({
+      label: `Reopen ${r.name || r.folder}`,
+      icon: "clock",
+      // The name it had is a person's choice; an unnamed one takes its folder's again.
+      action: () => {
+        closeOverlay(props().overlay);
+        run("space.new", { folder: r.folder });
+      },
+    }));
   }
 
   chooseColor(token) {
