@@ -41,7 +41,7 @@ function walk(node: unknown, visit: (el: any) => void) {
   for (const child of state.nodes) walk(child, visit);
 }
 
-function harness({ spaces = [], panes = [], agents = [] } = {}) {
+function harness({ spaces = [], panes = [], agents = [], options = {} as Record<string, unknown> } = {}) {
   const calls: unknown[][] = [];
   const storage = new Map<string, string>();
   const values = {
@@ -50,7 +50,7 @@ function harness({ spaces = [], panes = [], agents = [] } = {}) {
     agents: () => agents, run: (...args: unknown[]) => calls.push(args),
     openOverlay() {}, exec: async () => ({ code: 1, stdout: "", stderr: "" }), hc: async () => ({ code: 1, stdout: "", stderr: "" }),
     shared: () => ({}), setShared() {}, watchFolder: () => Promise.resolve([]),
-    window: () => ({ visible: true, platform: "linux" }), checking: () => false, layoutOptions: () => ({}),
+    window: () => ({ visible: true, platform: "linux" }), checking: () => false, layoutOptions: () => options,
     localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) },
     ScrollHandle: { new: () => ({}) },
   };
@@ -102,15 +102,35 @@ test("clicking a space with busy tabs folds them, and the chevron folds too", ()
   const up = state.mouseUps[0];
   up({}, { notify() {} });
   expect(calls).toContainEqual(["space.select", { id: "s1" }]);
-  expect(list.foldedSpaces.has("s1")).toBe(true);
-  expect(JSON.parse(storage.get("spaces.folded") ?? "[]")).toEqual(["s1"]);
+  expect(list.tabsFolded("s1")).toBe(true);
+  expect(JSON.parse(storage.get("spaces.folded") ?? "{}")).toEqual({ s1: true });
   // Folded, the tab row is gone; the chevron shows the count.
   let tabRow: any;
   walk(list.grouped({}, false, [s], [{ name: null, layout: "ready" }], { s1: "ansi6" }), (el) => { if (STATES.get(el)!.id === "space-tab-t1") tabRow = el; });
   expect(tabRow).toBeUndefined();
   list.toggleTabs("s1");
-  expect(list.foldedSpaces.has("s1")).toBe(false);
+  expect(list.tabsFolded("s1")).toBe(false);
   tabRow = undefined;
   walk(list.grouped({}, false, [s], [{ name: null, layout: "ready" }], { s1: "ansi6" }), (el) => { if (STATES.get(el)!.id === "space-tab-t1") tabRow = el; });
   expect(tabRow).toBeDefined();
+});
+
+test("the layout option folds busy tabs until the person chooses for one space", () => {
+  const s = space("s1", [{ id: "t1", name: "build", named: true, settled: false }]);
+  const folded = harness({ spaces: [s], panes: [], agents: [{ address: "a1", space: "s1", tab: "t1", status: "working" }], options: { working_tabs: "folded" } });
+  const shown = harness({ spaces: [s], panes: [], agents: [{ address: "a1", space: "s1", tab: "t1", status: "working" }] });
+  for (const h of [folded, shown]) {
+    h.list.folded = new Set();
+    h.list.ordered = () => [{ w: s, i: 0, g: null, tree: false }];
+  }
+  const hasTab = (h: any) => {
+    let found = false;
+    walk(h.list.grouped({}, false, [s], [{ name: null, layout: "ready" }], { s1: "ansi6" }), (el) => { if (STATES.get(el)!.id === "space-tab-t1") found = true; });
+    return found;
+  };
+  expect(hasTab(folded)).toBe(false);
+  expect(hasTab(shown)).toBe(true);
+  // One space's own choice wins over the option.
+  folded.list.toggleTabs("s1");
+  expect(hasTab(folded)).toBe(true);
 });

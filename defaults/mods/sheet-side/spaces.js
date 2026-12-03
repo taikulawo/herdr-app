@@ -129,7 +129,8 @@ export class SpaceList {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
-    try { this.foldedSpaces = new Set(JSON.parse(localStorage.getItem("spaces.folded") ?? "[]")); } catch { this.foldedSpaces = new Set(); }
+    // A space's own fold choice, by id; unset ones follow the layout's option.
+    try { this.spaceFolds = JSON.parse(localStorage.getItem("spaces.folded") ?? "{}") ?? {}; } catch { this.spaceFolds = {}; }
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -441,10 +442,7 @@ export class SpaceList {
     // A space's busy tabs sit under it, and take the space's place in the scroll
     // count, so the open space is still revealed with them open or folded.
     const ps = panes(), list = agents();
-    const busy = new Map(rows.map((r) => {
-      const open = !collapsed && !(this.foldedSpaces ?? new Set()).has(r.w.id);
-      return [r.w.id, open ? this.busyTabs(r.w, ps, list) : []];
-    }));
+    const busy = new Map(rows.map((r) => [r.w.id, !collapsed && !this.tabsFolded(r.w.id) ? this.busyTabs(r.w, ps, list) : []]));
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
       if (collapsed) return [this.compact(r, t, fill)];
@@ -648,19 +646,28 @@ export class SpaceList {
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           // Busy tabs: a chevron (folded: their count), or a dot for a space at rest.
-          .when(busyCount > 0, el => el.child(div().id(`space-fold-${w.id}`).flex_none().flex().items_center().gap(2)
-            .text_size(10.5).text_color(t.dim).cursor_pointer()
-            .tooltip(this.foldedSpaces.has(w.id) ? "Show working tabs" : "Hide working tabs")
-            .on_click((_e, cx) => { cx.stop_propagation(); this.toggleTabs(w.id); cx.notify(); })
-            .child(svg(`mods/workspace-chrome/chevron-${this.foldedSpaces.has(w.id) ? "right" : "down"}.svg`).size(10))
-            .when(this.foldedSpaces.has(w.id), c => c.child(String(busyCount))))),
+          .when(busyCount > 0, el => {
+            const folded = this.tabsFolded(w.id);
+            return el.child(div().id(`space-fold-${w.id}`).flex_none().flex().items_center().gap(2)
+              .text_size(10.5).text_color(t.dim).cursor_pointer()
+              .tooltip(folded ? "Show working tabs" : "Hide working tabs")
+              .on_click((_e, cx) => { cx.stop_propagation(); this.toggleTabs(w.id); cx.notify(); })
+              .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(10))
+              .when(folded, c => c.child(String(busyCount))));
+          }),
       );
+  }
+
+  // Whether a space's busy tabs are folded: the person's own choice for it,
+  // else the layout's option.
+  tabsFolded(id) {
+    return this.spaceFolds[id] ?? layoutOptions().working_tabs === "folded";
   }
 
   // Folds or unfolds a space's busy tabs, kept across restarts.
   toggleTabs(id) {
-    this.foldedSpaces.has(id) ? this.foldedSpaces.delete(id) : this.foldedSpaces.add(id);
-    this.save("spaces.folded", [...this.foldedSpaces]);
+    this.spaceFolds[id] = !this.tabsFolded(id);
+    this.save("spaces.folded", this.spaceFolds);
   }
 
   compact({ w }, t, fill) {
