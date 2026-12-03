@@ -13,6 +13,9 @@ const TAB_HEIGHT = 35;
 function label(tab, lead) {
   const prog = lead?.program?.name;
   const base = tab.named ? tab.name : prog ?? "Terminal";
+  // An agent's task note (`hc label`) names a tab nobody named, as the lists do.
+  const goal = lead?.labels?.["hctui.goal"];
+  if (goal && !tab.named) return goal;
   if (!lead?.program?.agent) return base;
   const live = clean(lead.title);
   // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.

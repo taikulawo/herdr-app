@@ -2195,6 +2195,8 @@ impl AppWindow {
                         "cwd": self.cwds.get(addr), "branch": m.folder_info.get(addr).and_then(|f| f.branch.clone()),
                         "status": m.status(addr), "app": a.and_then(|a| a.app.clone()), "program": self.program(addr),
                         "running": running,
+                        // Its terminal's labels (a task note names its tab, as the lists show).
+                        "labels": rec.and_then(|r| r.get("labels")).cloned().unwrap_or_else(|| json!({})),
                         "focused": focused, "zoomed": zoomed, "movable": self.pane_movable(&p.id),
                     }));
                     let Some(status) = m.status(addr) else { continue };

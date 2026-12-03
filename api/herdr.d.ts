@@ -262,6 +262,9 @@ export interface PaneInfo {
    *  (whose status is its own). From the core's live foreground process, else the
    *  launch line. Live. */
   running: string | null;
+  /** Every label on its terminal (`hc label`), such as `herdr.seen` or a task note
+   *  (`hctui.goal`); empty for a mod pane. Live. */
+  labels: Record<string, string>;
 }
 
 /** Every pane in every tab. A pane header mod finds its own with
