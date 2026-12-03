@@ -219,7 +219,9 @@ it is open. Other agent groups fold for the current session.
 Herdr also ships `terminals` ("Terminals", with tabs in the title bar and
 a space picker) and `win98` ("Herdr 98", a desktop in the `win98` mod).
 `agent-note` ("Task note", no place) is the dialog for an agent's goal and
-summary: it writes them with `hc label` and the sidebar's row menu opens it.
+summary: it writes them with `hc label`, a terminal's right-click menu and the
+sidebar's note button open it for that terminal, and the palette entry falls
+back to the focused one.
 Add a layout by writing a new file. The Files panel supports Windows folder paths with spaces,
 parentheses and apostrophes, and preserves Unicode file and folder names
 (including Chinese). Directory links expand as folders; their contents load

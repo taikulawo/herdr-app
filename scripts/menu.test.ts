@@ -68,3 +68,13 @@ test("a command with no binding leaves the hint empty", () => {
   expect(text).toContain("Rename");
   expect(text).not.toContain("Ctrl");
 });
+
+test("a terminal's menu opens its task note for that terminal", () => {
+  const { menu, overlays, calls } = harness();
+  expect(textOf(menu.render())).toContain("Set task note");
+  // The note row sits just above Close pane; find it by what the menu lists.
+  for (let i = 0; i < 8; i++) menu.choose(i, { notify() {} });
+  expect(overlays).toEqual([[{ mod: "agent-note", kind: "dialog", width: 440, props: { terminal: "t1" } }]]);
+  // The other rows still run commands, and the note opened no command of its own.
+  expect(calls.map(([name]) => name)).toEqual(["pane.rename", "pane.split", "pane.split", "pane.zoom", "terminal.right_click", "pane.close"]);
+});
