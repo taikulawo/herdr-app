@@ -209,7 +209,8 @@ titles its sidebar row when it has no name, sits softly beside its pane
 header's name, is the row's hover label (status, time, goal, summary, place),
 and names the toast when it needs you or finishes (its summary, else the
 place); an agent that finished in the last two hours stays under Recently
-until you look at it or clear it.
+until you look at it or clear it, and each Idle row's `x` button closes and
+ends that agent permanently.
 
 Under Settings > Look, Pane gaps sets the space between split panes
 (off, 4, 8 or 12), and Sidebar button chooses whether the button folds
