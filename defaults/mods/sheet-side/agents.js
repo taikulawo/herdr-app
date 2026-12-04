@@ -231,7 +231,15 @@ export class AgentList {
     if (this.persist) localStorage.setItem("recent.dismissed", JSON.stringify(this.dismissedAt));
   }
 
-  row(t, a, { label, cwd }, members, now, byPriority, folded, forced, isRecent = false) {
+  // Permanently closes an Idle agent's pane (ending its terminal, and its tab or space if sole).
+  remove(agent, cx) {
+    if (this.hovered === agent.address) this.hovered = null;
+    if (agent.pane) run("pane.close", { pane: agent.pane });
+    else run("terminal.kill", { terminal: agent.address });
+    cx.notify();
+  }
+
+  row(t, a, { label, cwd }, members, now, byPriority, folded, forced, isRecent = false, isIdle = false) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -300,6 +308,10 @@ export class AgentList {
         .when(isRecent, el => el.child(div().id(`agent-recent-x-${a.address}`)
           .flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer().hover(s => s.text_color(t.foreground))
           .tooltip("Move to Idle").on_click((_e, cx) => { cx.stop_propagation(); this.dismiss(a.address); cx.notify(); })
+          .child(svg("mods/workspace-chrome/x.svg").size(11))))
+        .when(isIdle, el => el.child(div().id(`agent-idle-x-${a.address}`)
+          .flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer().hover(s => s.text_color(t.foreground))
+          .tooltip("Delete agent").on_click((_e, cx) => { cx.stop_propagation(); this.remove(a, cx); })
           .child(svg("mods/workspace-chrome/x.svg").size(11)))))
       .when(Boolean(pathText), el => el.child(
         div().id(`agent-path-${a.address}`).pl(pic ? 22 : 0).min_w(0).truncate()
@@ -427,7 +439,7 @@ export class AgentList {
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
-        const row = this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, section === "recent");
+        const row = this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, section === "recent", isIdle);
         return [row,
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       }) : [])];

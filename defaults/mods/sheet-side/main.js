@@ -90,16 +90,16 @@ export default class SheetSide extends View {
 
   sectionToggle(t, id, label, title, collapsed, onToggle) {
     return h_flex().id(id).flex_1().min_w(0).h_full().gap(5).items_center().rounded(6)
-      .cursor_pointer().hover(s => s.text_color(t.foreground))
+      .text_color(t.foreground).cursor_pointer()
       .tooltip(collapsed ? `Expand ${label}` : `Collapse ${label}`)
       .on_click(onToggle)
-      .child(icon(`chevron-${collapsed ? "right" : "down"}`, 11))
+      .child(icon(`chevron-${collapsed ? "right" : "down"}`, 11).text_color(t.muted))
       .child(title);
   }
 
   heading(t, title) {
     return h_flex().h(30).flex_none().px(8).items_center().justify_between()
-      .text_size(11.5).font_medium().text_color(t.dim).child(title);
+      .text_size(12).font_semibold().text_color(t.foreground).child(title);
   }
 
   footer(t, narrow) {

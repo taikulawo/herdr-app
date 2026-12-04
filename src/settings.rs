@@ -63,10 +63,10 @@ const MOSS: Palette = Palette {
     ],
 };
 
-/// Light: white paper, dark ink. Every ANSI color stays readable on white
+/// Light: soft warm paper, dark ink. Every ANSI color stays readable on it
 /// (bright white is ink, not white: programs write it as "strong" text).
 const PAPER: Palette = Palette {
-    background: 0xffffff,
+    background: 0xf2f1eb,
     foreground: 0x25272c,
     selection: 0xcfdcf5,
     cursor: Some(0x25272c),
@@ -309,8 +309,17 @@ fn resolve(p: &Palette, overrides: &BTreeMap<String, String>) -> Theme {
     let fg = if light { 0x1b1b1e } else { 0xeeeeef };
     let [working, blocked, done] = p.status.unwrap_or([p.ansi[3], p.ansi[1], p.ansi[4]]);
     let (popover, raised, hover, selected, border, input, canvas, chrome) = if light {
-        let warm = 0xe8e8e2;
-        (hex(bg), hex(mix(bg, 0, 0.035)), "#0000000c".into(), "#00000012".into(), "#00000017".into(), "#00000026".into(), mix(bg, warm, 0.2), mix(bg, warm, 0.6))
+        let warm = 0xdeddd5;
+        (
+            hex(mix(bg, 0xffffff, 0.35)),
+            hex(mix(bg, 0, 0.04)),
+            "#0000000c".into(),
+            "#00000012".into(),
+            "#00000017".into(),
+            "#00000026".into(),
+            mix(bg, warm, 0.25),
+            mix(bg, warm, 0.6),
+        )
     } else {
         (
             hex(mix(bg, 0xffffff, 0.06)),
@@ -336,8 +345,8 @@ fn resolve(p: &Palette, overrides: &BTreeMap<String, String>) -> Theme {
         ("selected", selected),
         ("border", border),
         ("input", input),
-        ("muted", hex(mix(bg, fg, if light { 0.66 } else { 0.6 }))),
-        ("dim", hex(mix(bg, fg, if light { 0.56 } else { 0.38 }))),
+        ("muted", hex(mix(bg, fg, if light { 0.70 } else { 0.6 }))),
+        ("dim", hex(mix(bg, fg, if light { 0.62 } else { 0.38 }))),
         ("accent", hex(p.ansi[4])),
         ("accent_foreground", hex(bg)),
         ("solid", hex(fg)),

@@ -10,13 +10,14 @@ const source = (await readFile(new URL("../defaults/mods/sheet-side/spaces.js", 
 // One element per expression, like the real builder: a call or a style method
 // returns this element; `.when` runs its body against it, and `.child`/
 // `.children` keep what was added so a tree can be walked.
-const STATES = new WeakMap<object, { id: string; nodes: unknown[]; clicks: (() => void)[]; presses: [string, () => void][]; mouseUps: ((e: unknown, cx: unknown) => void)[] }>();
+const STATES = new WeakMap<object, { id: string; ml: number; nodes: unknown[]; clicks: (() => void)[]; presses: [string, () => void][]; mouseUps: ((e: unknown, cx: unknown) => void)[] }>();
 function element(): any {
-  const state = { id: "", nodes: [] as unknown[], clicks: [] as (() => void)[], presses: [] as [string, () => void][], mouseUps: [] as ((e: unknown, cx: unknown) => void)[] };
+  const state = { id: "", ml: 0, nodes: [] as unknown[], clicks: [] as (() => void)[], presses: [] as [string, () => void][], mouseUps: [] as ((e: unknown, cx: unknown) => void)[] };
   let proxy: any;
   proxy = new Proxy(function () {} as any, {
     get: (_target, key: string) => key === "then" || key === "catch" ? undefined : (...args: unknown[]) => {
       if (key === "id") state.id = args[0] as string;
+      if (key === "ml") state.ml = args[0] as number;
       if (key === "when" && args[0]) (args[1] as (el: unknown) => void)(proxy);
       if (key === "child") state.nodes.push(args[0]);
       if (key === "children") state.nodes.push(...(args[0] as unknown[]));
@@ -198,5 +199,36 @@ test("machine headers open the new-space path picker dialog for that machine", (
     height: 480,
     props: { dialog: "new-space", machine: "devbox" },
   });
+});
+
+test("working agent tab under a worktree space indents further than under a top-level space", () => {
+  const main = { id: "s1", name: "hcapp", folder: "/Users/dev/codes/hcapp", machine: null, active: true, status: null, tabs: [{ id: "t1", name: "main-agent", named: true, settled: false }] };
+  const wt = { id: "s2", name: "feat-update", folder: "/Users/dev/.herdr/worktrees/hcapp/feat-update", machine: null, active: false, status: null, tabs: [{ id: "t2", name: "wt-agent", named: true, settled: false }] };
+  const { list } = harness({
+    spaces: [main, wt],
+    panes: [
+      { pane: "p1", tab: "t1", cwd: main.folder, status: "working", running: null },
+      { pane: "p2", tab: "t2", cwd: wt.folder, status: "working", running: null },
+    ],
+    agents: [
+      { address: "a1", pane: "p1", space: "s1", tab: "t1", status: "working", program: { name: "Claude" } },
+      { address: "a2", pane: "p2", space: "s2", tab: "t2", status: "working", program: { name: "Claude" } },
+    ],
+    machines: [{ name: null, layout: "ready" }, { name: "devbox", layout: "ready" }],
+  });
+  list.machines = [{ name: "devbox", state: "connected" }];
+  list.folded = new Set();
+  list.ordered = () => [
+    { w: main, i: 0, g: null, tree: false },
+    { w: wt, i: 1, g: null, tree: true },
+  ];
+  const tree = list.grouped({}, false, [main, wt], [{ name: null, layout: "ready" }, { name: "devbox", layout: "ready" }], { s1: "ansi6", s2: "ansi4" });
+  const mlOf = (id: string) => {
+    let ml = -1;
+    walk(tree, (el) => { if (STATES.get(el)!.id === id) ml = STATES.get(el)!.ml; });
+    return ml;
+  };
+  expect(mlOf("space-tab-t1")).toBe(18);
+  expect(mlOf("space-tab-t2")).toBe(40);
 });
 
