@@ -499,7 +499,7 @@ export class SpaceList {
       if (collapsed) return [this.compact(r, t, fill)];
       const cwd = cwdBySpace.get(r.w.id) ?? r.w.folder ?? "";
       return [this.row(r, t, fill, fromIndex, sp, allBusy.get(r.w.id).length, cwd, indented),
-        ...shownBusy.get(r.w.id).map((tab) => this.tabRow(tab, t, r.w.machine ?? null, indented))];
+        ...shownBusy.get(r.w.id).map((tab) => this.tabRow(tab, t, r.w.machine ?? null, indented, Boolean(r.tree)))];
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
@@ -622,7 +622,7 @@ export class SpaceList {
   // One of a space's busy tabs, under its row: the program's icon, its name, a
   // spinner for an agent (a dot for a command), and its current path. Click goes
   // to it; the arrow folds it away with the rest of the space's tabs.
-  tabRow({ id, name, program, agent, cwd }, t, machine = null, indented = false) {
+  tabRow({ id, name, program, agent, cwd }, t, machine = null, indented = false, tree = false) {
     const pic = program?.icon
       ? (program.tint ? svg(program.icon).size(12).flex_none().text_color(t.muted) : image(program.icon).size(12).flex_none())
       : null;
@@ -633,7 +633,7 @@ export class SpaceList {
       .flex_none()
       .justify_center()
       .gap(1)
-      .ml(indented ? 18 : 12)
+      .ml((indented ? 18 : 12) + (tree ? 22 : 0))
       .mb(2)
       .pl(8)
       .pr(8)
